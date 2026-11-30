@@ -21,7 +21,6 @@ public:
     void setAngle(Real angle) { m_angle = angle; }
     void setColor(Int color);
     void setOpacity(Int opacity);
-    void setSize(Real width, Real height);
 
     Bool m_enabled;
     Bool m_invisible;
@@ -58,6 +57,8 @@ public:
 
     Shadow();
     virtual ~Shadow();
+
+    void setSize(Real width, Real height);
 
     Real m_width, m_height;
     Real m_scale;
