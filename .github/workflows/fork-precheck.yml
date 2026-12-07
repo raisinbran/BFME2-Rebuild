@@ -1,8 +1,8 @@
-name: "Recovery wave 7: Apt clip-stack cleanup"
+name: "Recovery wave 11: title pair writer"
 on:
   push:
     branches:
-      - cloud-precheck/typed-wave7-20261207
+      - cloud-precheck/title-pair-wave11-20261207
 permissions: {}
 jobs:
   precheck:
@@ -17,10 +17,10 @@ jobs:
       max-parallel: 6
       matrix:
         include:
-          - item: 'apt-clip-stack-shutdown'
-            rva: '0x006E0020'
+          - item: 'win-main-title-pair-write'
+            rva: '0x00109D3A'
     env:
-      BASE: 'e15819e51720aa964c489f96ffce472db2f9d9e5'
+      BASE: '7889b4afd3a8831c93fd72ad16c39fe57456b15e'
       ITEM: ${{ matrix.item }}
       TARGET_RVA: ${{ matrix.rva }}
     steps:
@@ -45,13 +45,13 @@ jobs:
           git branch -f main "$BASE"
           python3 - <<'PY'
           import json, os, pathlib, re
-          changes=json.loads("{\"apt-clip-stack-shutdown\":[{\"path\":\"src/unk/G006E0020.cpp\",\"include\":\"#include \\\"Apt/AptMath.h\\\"\"},{\"path\":\"src/unk/G006E0020.cpp\",\"include\":\"#include \\\"Apt/DogmaAllocator.h\\\"\"},{\"path\":\"src/unk/G006E0020.cpp\",\"marker\":\"0x006E0020\",\"body\":\"void AptMath::ClipStackShutdown()\\n{\\n    if (m_pClipStack)\\n    {\\n        g_pDogmaPoolManager->freeBlock(m_pClipStackBlock, m_nStackCapacity * sizeof(ClipTransform_t) + 0x10);\\n        m_pClipStack = 0;\\n    }\\n}\"}]}")
+          changes=json.loads("{\"win-main-title-pair-write\":[{\"path\":\"src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Shadow/W3DProjectedShadow.cpp\",\"include\":\"#include \\\"Common/StringConcat.h\\\"\"},{\"path\":\"src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Shadow/W3DProjectedShadow.cpp\",\"marker\":\"0x00109D3A\",\"body\":\"int WinMainTitlePair::write(char *dst)\\n{\\n\\tint firstLength = Rva000B3F84Pair::write(dst);\\n\\treturn firstLength + m_secondPair.write(dst + firstLength);\\n}\"},{\"path\":\"include/Common/StringConcat.h\",\"old\":\"struct WinMainTitlePair : Rva000B3F84Pair\\n{\\n\\tint convertTitlePair(unsigned short *dst);\",\"replacement\":\"struct WinMainTitlePair : Rva000B3F84Pair\\n{\\n\\tint write(char *dst);\\n\\tint convertTitlePair(unsigned short *dst);\"}]}")
           import subprocess
           prs = json.loads(subprocess.check_output(["gh","api","--paginate","--slurp","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True))
           for page in prs:
               for pr in page:
                   words=(str(pr.get("title",""))+"\n"+str(pr.get("body",""))).lower()
-                  if "clipstackshutdown" in words or "006e0020" in words or "0x6e0020" in words:
+                  if "winmaintitlepair" in words or "00109d3a" in words or "0x109d3a" in words or "claim: src/code/gameenginedevice/source/w3ddevice/gameclient/shadow/w3dprojectedshadow.cpp" in words or "claim: include/common/stringconcat.h" in words:
                       raise SystemExit("Target already claimed by PR "+str(pr["number"]))
           for op in changes[os.environ["ITEM"]]:
               p=pathlib.Path(op["path"])
@@ -141,35 +141,6 @@ jobs:
           echo "gate_rc=$GATE_RC" >> "$GITHUB_OUTPUT"
           echo "precheck_rc=$PRECHECK_RC" >> "$GITHUB_OUTPUT"
           exit 0
-
-      - name: Collect focused diagnostics on changed, unmatched functions
-        if: steps.check.outputs.precheck_rc == '1' && steps.check.outputs.gate_rc == '0'
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import os, json, pathlib, subprocess, sys
-          out = pathlib.Path("/tmp/fork-precheck")
-          verdict = out / "precheck.json"
-          if not verdict.exists():
-              sys.exit(0)
-          data = json.loads(verdict.read_text())
-          sys.path.insert(0, str(pathlib.Path("tools/local_check").resolve()))
-          import precheck
-          judge = precheck.JudgeRunner("host", precheck.load_toolchain(None, auto_setup=False), pathlib.Path.cwd())
-          env = judge._host_env()
-          changed = set(data.get("changed", []))
-          targets = [r for r in data.get("functions", []) if r["tu"] in changed and r["after"] == "PARTIAL" and r["before"] != "PARTIAL"][:4]
-          for row in targets:
-              rva = row["rva"]
-              if not rva.startswith("0x") or not row["tu"].startswith("src/"):
-                  continue
-              with (out / ("diff-" + rva + ".txt")).open("w", encoding="utf-8") as log:
-                  subprocess.run(
-                      [sys.executable, "tools/judge/bin/judge.py", "HEAD", row["tu"], "--diff", rva],
-                      env=env, stdout=log, stderr=subprocess.STDOUT, check=False, timeout=120
-                  )
-          PY
 
       - name: Build concise report.md
         if: always()
@@ -264,7 +235,7 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --quiet upstream main
-          git diff --quiet "$BASE" upstream/main -- src/unk/G006E0020.cpp include/Apt/AptMath.h include/Apt/DogmaAllocator.h
+          git diff --quiet "$BASE" upstream/main -- src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Shadow/W3DProjectedShadow.cpp include/Common/StringConcat.h
           python3 - <<'PY'
           import json, os, pathlib, re, subprocess
           import subprocess
@@ -272,7 +243,7 @@ jobs:
           for page in prs:
               for pr in page:
                   words=(str(pr.get("title",""))+"\n"+str(pr.get("body",""))).lower()
-                  if "clipstackshutdown" in words or "006e0020" in words or "0x6e0020" in words:
+                  if "winmaintitlepair" in words or "00109d3a" in words or "0x109d3a" in words or "claim: src/code/gameenginedevice/source/w3ddevice/gameclient/shadow/w3dprojectedshadow.cpp" in words or "claim: include/common/stringconcat.h" in words:
                       raise SystemExit("Target already claimed by PR "+str(pr["number"]))
           def git(*args):
               return subprocess.check_output(["git", *args], text=True)
@@ -301,4 +272,4 @@ jobs:
               raise SystemExit("NOT PUBLISHED: privacy pre-push check failed")
           print("VERIFIED TARGET MATCH; source and compiler gates pass; privacy pre-push check passes")
           PY
-          git push origin "HEAD:refs/heads/cloud-verified/new-$ITEM-e15819e5"
+          git push origin "HEAD:refs/heads/cloud-verified/new-$ITEM-7889b4af"
