@@ -1,0 +1,93 @@
+{
+  "base": "1a49dc105d312a39a535f7eb91a174490aba038a",
+  "head": "70fcdee9641e9f635574df73697b4234de4c4e05",
+  "backend": "host",
+  "changed": [
+    "src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DSupplyDraw.cpp"
+  ],
+  "affected": [
+    "src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DSupplyDraw.cpp"
+  ],
+  "counts": {
+    "gained": 0,
+    "lost_credit": 0,
+    "lost_proof": 0,
+    "lost_verified": 0,
+    "new_compiler_errors": 0,
+    "new_source_gates": 0
+  },
+  "rules": [
+    "emitted-row",
+    "partial-body",
+    "unexpected-code"
+  ],
+  "hints": [
+    "src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DSupplyDraw.cpp at 0xcaf6e `??_GW3DSupplyDraw@@MAEPAXI@Z`: emitted function MISNAMED (expected row mismatch vs retail).",
+    "src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DSupplyDraw.cpp: unexpected emitted code symbol `?reactToGeometryChange@W3DScriptedModelDraw@@UAEXXZ`.",
+    "src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DSupplyDraw.cpp: unexpected emitted code symbol `?getLaserDrawInterface@DrawModule@@UAEPAVLaserDrawInterface@@XZ`.",
+    "src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DSupplyDraw.cpp: unexpected emitted code symbol `?getDebrisDrawInterface@DrawModule@@UBEPBVDebrisDrawInterface@@XZ`.",
+    "src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DSupplyDraw.cpp: unexpected emitted code symbol `?getRopeDrawInterface@DrawModule@@UAEPAVRopeDrawInterface@@XZ`.",
+    "src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DSupplyDraw.cpp: unexpected emitted code symbol `?vslot60@DrawModule@@UAE_NXZ`.",
+    "src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DSupplyDraw.cpp: unexpected emitted code symbol `?vslot47@W3DScriptedModelDraw@@UAE_NPAHPAX@Z`.",
+    "src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DSupplyDraw.cpp: unexpected emitted code symbol `?getDebrisDrawInterface@DrawModule@@UAEPAVDebrisDrawInterface@@XZ`."
+  ],
+  "functions": [
+    {
+      "tu": "src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DSupplyDraw.cpp",
+      "rva": "0xcae28",
+      "name": "?buildFieldParse@W3DSupplyDrawModuleData@@SAXAAVMultiIniFieldParse@@@Z",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DSupplyDraw.cpp",
+      "rva": "0xcae43",
+      "name": "??0W3DSupplyDraw@@QAE@PAVThing@@PBVModuleData@@@Z",
+      "before": "MISSING",
+      "after": "PARTIAL",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DSupplyDraw.cpp",
+      "rva": "0xcae7b",
+      "name": "?getModuleNameKey@W3DSupplyDraw@@UBE?AW4NameKeyType@@XZ",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DSupplyDraw.cpp",
+      "rva": "0xcaec0",
+      "name": "?GetSnapshotName@W3DSupplyDraw@@MBEPBDXZ",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DSupplyDraw.cpp",
+      "rva": "0xcaedf",
+      "name": "?xfer@W3DSupplyDraw@@MAEXPAVXfer@@@Z",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DSupplyDraw.cpp",
+      "rva": "0xcaf17",
+      "name": "??0W3DSupplyDrawModuleData@@QAE@XZ",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DSupplyDraw.cpp",
+      "rva": "0xcaf30",
+      "name": "??1W3DSupplyDrawModuleData@@UAE@XZ",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    }
+  ],
+  "errors": {}
+}
