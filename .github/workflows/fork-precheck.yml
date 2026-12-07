@@ -1,7 +1,7 @@
-name: Typed small-function discovery
+name: "Next recovery discovery on refreshed main"
 on:
   push:
-    branches: [cloud-precheck/discovery-small-typed-20261207]
+    branches: [cloud-precheck/discovery-next-20261207]
 permissions:
   contents: read
   pull-requests: read
@@ -21,8 +21,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git checkout --detach 07d855ac82ef3a1edc517ef1f7732bdacb06c93a
-          test "$(git rev-parse HEAD)" = '07d855ac82ef3a1edc517ef1f7732bdacb06c93a'
+          git fetch --quiet https://github.com/Open-BFME/BFME2-Rebuild.git main
+          git merge-base --is-ancestor e15819e51720aa964c489f96ffce472db2f9d9e5 FETCH_HEAD
+          git checkout --detach e15819e51720aa964c489f96ffce472db2f9d9e5
+          test "$(git rev-parse HEAD)" = 'e15819e51720aa964c489f96ffce472db2f9d9e5'
           python3 - <<'PY'
           import pathlib, re, struct, subprocess, json, collections, os
           b=pathlib.Path("baseline/game.dat").read_bytes()
@@ -43,7 +45,7 @@ jobs:
                       return b[off+rva-va:off+rva-va+n]
               return b""
           # Live claims, including other contributors; fail closed on API failure.
-          claimed=set()
+          claimed={0x000A6120,0x00420B55,0x00547A77,0x004BD8A2,0x00187660,0x004E9353,0x006BD470,0x000D004C,0x00252E0B,0x00041D97,0x001F5B79}
           pr_count=0
           response=subprocess.check_output(["gh","api","--paginate","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True)
           decoder=json.JSONDecoder()
@@ -161,7 +163,7 @@ jobs:
           for score,rva,size,ident,path,hs in candidates:
               if (rva,ident) in seen: continue
               seen.add((rva,ident))
-              if size>55: continue
+              if size>100: continue
               cmd=["objdump","-d","-M","intel",f"--start-address=0x{ib+rva:x}",f"--stop-address=0x{ib+rva+size:x}","baseline/game.dat"]
               dis=subprocess.check_output(cmd,text=True,errors="replace")
               ins=[]
@@ -170,15 +172,9 @@ jobs:
                   if len(parts)>=3 and re.match(r"\s*[0-9a-f]+:\s*$",parts[0]):
                       op=parts[-1].strip()
                       if op: ins.append(op)
-              if len(ins)>13: continue
+              if len(ins)>24: continue
               print(f"SMALL {rva:08X} {size} {ident} | {path} | {hs[0][0]} | {hs[0][2]} | "+" ; ".join(ins))
               printed+=1
-              if printed>=100: break
+              if printed>=150: break
           print("SMALL COUNT",printed,"candidate identities",len(candidates))
-          print("SELECTED EVIDENCE")
-          targets={0x001F5B79:69,0x00548AC2:70,0x00041D97:50,0x0026382B:100,0x00420B55:12,0x0023DAA5:100,0x004BD8A2:27,0x000D004C:69,0x00252E0B:69}
-          for rva,size in targets.items():
-              dis=subprocess.check_output(["objdump","-d","-M","intel",f"--start-address=0x{ib+rva:x}",f"--stop-address=0x{ib+rva+size:x}","baseline/game.dat"],text=True,errors="replace")
-              ops=[line.split("\t")[-1].strip() for line in dis.splitlines() if len(line.split("\t"))>=3]
-              print(f"EVIDENCE {rva:08X} | "+" ; ".join(ops))
           PY
