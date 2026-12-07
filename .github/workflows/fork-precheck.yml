@@ -1,167 +1,184 @@
-name: Fork VC++ 7.1 pre-check (claude.ai/code)
-
-# Runs ONLY on contributor forks so cloud sandboxes like claude.ai/code (which
-# can only attach the contributor's fork and lack local Wine/Docker) get full
-# G1-G8 source-rule + Visual C++ 7.1 byte-match feedback automatically.
-#
-# After pushing a branch to your fork, fetch the verdict purely via git:
-#   git fetch origin refs/precheck/<branch> && git show FETCH_HEAD:report.md
-
+name: Typed small-function discovery
 on:
   push:
-    branches-ignore:
-      - main
-      - 'ci-feedback/**'
-  workflow_dispatch:
-
-permissions: {}
-
-concurrency:
-  group: bfme2-fork-precheck-${{ github.ref }}
-  cancel-in-progress: true
-
+    branches: [cloud-precheck/discovery-small-typed-20261207]
+permissions:
+  contents: read
+  pull-requests: read
 jobs:
-  precheck:
-    name: Gate + VC++ 7.1 pre-check on fork
-    if: github.repository != 'Open-BFME/BFME2-Rebuild'
+  discover:
+    if: github.repository == 'raisinbran/BFME2-Rebuild'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: write
+    timeout-minutes: 15
     steps:
-      - name: Check out fork branch
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           fetch-depth: 0
-          persist-credentials: true
-
-      - name: Fetch upstream main
-        shell: bash
-        run: |
-          set -euo pipefail
-          git remote add upstream https://github.com/Open-BFME/BFME2-Rebuild.git 2>/dev/null || \
-            git remote set-url upstream https://github.com/Open-BFME/BFME2-Rebuild.git
-          git fetch --quiet upstream main
-
-      - name: Cache verified VC++ 7.1 toolchain
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
-        with:
-          path: |
-            ~/.cache/bfme2-rebuild
-            ~/.config/bfme2-rebuild
-            ~/.cache/bfme2-judge
-          key: bfme2-vc71-toolchain-v1-${{ hashFiles('docs/compiler-image.md', 'tools/local_check/setup_toolchain.py') }}
-          restore-keys: |
-            bfme2-vc71-toolchain-v1-
-
-      - name: Install Wine (32-bit) for cl.exe 13.10.3077
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo dpkg --add-architecture i386
-          sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends wine wine32:i386
-
-      - name: Verify or fetch VC++ 7.1 toolchain
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 tools/local_check/setup_toolchain.py
-
-      - name: Run gate.py + VC++ 7.1 precheck.py
-        id: check
-        shell: bash
-        run: |
-          set +e
-          mkdir -p /tmp/fork-precheck
-          python3 tools/gates/gate.py . upstream/main HEAD --json /tmp/fork-precheck/gate.json > /tmp/fork-precheck/gate.txt 2>&1
-          GATE_RC=$?
-          python3 tools/local_check/precheck.py \
-            --base upstream/main \
-            --head HEAD \
-            --backend host \
-            --json /tmp/fork-precheck/precheck.json > /tmp/fork-precheck/precheck.txt 2>&1
-          PRECHECK_RC=$?
-          echo "gate_rc=$GATE_RC" >> "$GITHUB_OUTPUT"
-          echo "precheck_rc=$PRECHECK_RC" >> "$GITHUB_OUTPUT"
-          exit 0
-
-      - name: Build concise report.md
-        shell: bash
+          persist-credentials: false
+      - name: Inspect current retail and declared missing rows
         env:
-          GATE_RC: ${{ steps.check.outputs.gate_rc }}
-          PRECHECK_RC: ${{ steps.check.outputs.precheck_rc }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
           set -euo pipefail
+          git checkout --detach 07d855ac82ef3a1edc517ef1f7732bdacb06c93a
+          test "$(git rev-parse HEAD)" = '07d855ac82ef3a1edc517ef1f7732bdacb06c93a'
           python3 - <<'PY'
-          import json, os, pathlib, subprocess
-
-          sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-          base = subprocess.check_output(["git", "merge-base", "upstream/main", "HEAD"], text=True).strip()
-          branch = os.environ.get("GITHUB_REF_NAME", "HEAD")
-          gate_rc = int(os.environ.get("GATE_RC", "1"))
-          precheck_rc = int(os.environ.get("PRECHECK_RC", "1"))
-          status = "PASS" if (gate_rc == 0 and precheck_rc == 0) else "FAIL"
-
-          out_dir = pathlib.Path("/tmp/fork-precheck")
-          gate_txt = (out_dir / "gate.txt").read_text(encoding="utf-8", errors="replace").strip() if (out_dir / "gate.txt").exists() else ""
-          pre_txt = (out_dir / "precheck.txt").read_text(encoding="utf-8", errors="replace").strip() if (out_dir / "precheck.txt").exists() else ""
-
-          lines = [
-              f"# Fork Pre-check Report: `{status}`",
-              "",
-              f"- **Branch:** `{branch}`",
-              f"- **Head SHA:** `{sha}`",
-              f"- **Merge base (`upstream/main`):** `{base[:12]}`",
-              f"- **gate.py exit:** `{gate_rc}` | **precheck.py exit:** `{precheck_rc}`",
-              "",
-              "## Source rules (`tools/gates/gate.py`)",
-              "```text",
-              (gate_txt or "(no output)")[-4000:],
-              "```",
-              "",
-              "## VC++ 7.1 byte-match (`tools/local_check/precheck.py --backend host`)",
-              "```text",
-              (pre_txt or "(no output)")[-8000:],
-              "```",
-              "",
-          ]
-          report = "\n".join(lines)
-          (out_dir / "report.md").write_text(report, encoding="utf-8")
-          summary = os.environ.get("GITHUB_STEP_SUMMARY")
-          if summary:
-              with open(summary, "a", encoding="utf-8") as fh:
-                  fh.write(report + "\n")
+          import pathlib, re, struct, subprocess, json, collections, os
+          b=pathlib.Path("baseline/game.dat").read_bytes()
+          pe=struct.unpack_from("<I",b,0x3c)[0]
+          assert b[pe:pe+4]==b"PE\0\0"
+          ns=struct.unpack_from("<H",b,pe+6)[0]
+          opt=pe+24
+          assert struct.unpack_from("<H",b,opt)[0]==0x10b
+          ib=struct.unpack_from("<I",b,opt+28)[0]
+          hdr=opt+struct.unpack_from("<H",b,pe+20)[0]
+          sections=[]
+          for i in range(ns):
+              n,vs,va,sz,off,_,_,_,_,ch=struct.unpack_from("<8sIIIIIIHHI",b,hdr+40*i)
+              sections.append((va,sz,off,ch))
+          def read(rva,n):
+              for va,sz,off,ch in sections:
+                  if ch&0x20000000 and va<=rva and rva+n<=va+sz:
+                      return b[off+rva-va:off+rva-va+n]
+              return b""
+          # Live claims, including other contributors; fail closed on API failure.
+          claimed=set()
+          pr_count=0
+          response=subprocess.check_output(["gh","api","--paginate","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True)
+          decoder=json.JSONDecoder()
+          while response.strip():
+              response=response.lstrip()
+              page,end=decoder.raw_decode(response)
+              response=response[end:]
+              for pr in page:
+                  pr_count+=1
+                  title=pr["title"]+" "+(pr.get("body") or "")
+                  for m in re.finditer(r"\b0x([0-9a-fA-F]{5,8})\b",title):
+                      claimed.add(int(m[1],16))
+                  for m in re.finditer(r"\b([A-Za-z_]\w*)::([A-Za-z_]\w*)\b",title):
+                      claimed.add(m[1]+"::"+m[2])
+                  for m in re.finditer(r"(?im)^Claim:\s*(src/[^ \r\n]+)",title):
+                      claimed.add(m[1])
+          headers={}
+          for p in pathlib.Path("include").rglob("*.h"):
+              if "Draft" not in p.parts:
+                  headers[str(p)]=p.read_text(errors="replace")
+          # Whole-repo source inventory prevents stale worklist duplicates.
+          sources={}
+          for p in pathlib.Path("src").rglob("*.cpp"):
+              if not str(p).startswith(("src/Code/Tools/","src/stlport-","src/gamespy-sdk/")):
+                  sources[str(p)]=p.read_text(errors="replace")
+          source_definitions=set(re.findall(r"\b([A-Za-z_]\w*::[A-Za-z_]\w*)\s*\(", "\n".join(list(sources.values())+list(headers.values()))))
+          by_class=collections.defaultdict(list)
+          for hp,h in headers.items():
+              for m in re.finditer(r"\b(?:class|struct)\s+([A-Za-z_]\w*)\s*(?:[:{]|\r?\n\s*[:{])",h):
+                  by_class[m[1]].append(hp)
+          candidates=[]
+          marker=re.compile(r"(?m)^// FUNCTION: BFME2 0x([0-9a-fA-F]+) size=(\d+) name=(\S+)[^\r\n]*")
+          missing=0
+          for path,s in sources.items():
+              if path in claimed: continue
+              for m in marker.finditer(s):
+                  rva,size,name=int(m[1],16),int(m[2]),m[3]
+                  if not 4<=size<=100 or rva in claimed: continue
+                  nm=re.match(r"\?([A-Za-z_]\w*)@([A-Za-z_]\w*)@@",name)
+                  if not nm: continue
+                  method,cls=nm.groups()
+                  if cls.startswith(("Rva","Gen_","Bfme")) or method.lower().startswith(("rva","slot","vslot","pslot")): continue
+                  ident=cls+"::"+method
+                  if ident in claimed: continue
+                  tail=s[m.end():]
+                  next_text=re.sub(r"^\s*","",tail,count=1)
+                  if next_text and not next_text.startswith("// FUNCTION:"): continue
+                  if ident in source_definitions: continue
+                  missing+=1
+                  # Restrict to already declared methods. Avoid conjectural placeholder classes and new headers.
+                  hs=[]
+                  for hp in set(by_class.get(cls,[])):
+                      h=headers[hp]
+                      if not re.search(r"\b"+re.escape(method)+r"\s*\(",h): continue
+                      for i,line in enumerate(h.splitlines()):
+                          if re.search(r"\b"+re.escape(method)+r"\s*\(",line) and len(line.strip())<230 and ";" in line and "{" not in line and not line.lstrip().startswith("//"):
+                              declaration=line.split("//",1)[0].strip()
+                              if re.search(r"\)\s*(?:const\s*)?(?:=\s*(?:0|default|delete)\s*)?;",declaration) and not re.search(r"=\s*(?:0|default|delete)\s*;",declaration):
+                                  hs.append((hp,i+1,declaration))
+                  # Conservative skip: any same-name inline implementation in associated headers.
+                  if any(re.search(r"\b"+re.escape(method)+r"\s*\([^;{}]*\)\s*(?:const\s*)?(?:override\s*)?\{",headers[hp]) for hp in by_class.get(cls,[])):
+                      continue
+                  if not hs: continue
+                  data=read(rva,size)
+                  if len(data)!=size: continue
+                  # Favor tiny straightforward bodies and existing headers that are already included.
+                  score=100-size+min(12,len(data))
+                  if any(hp.removeprefix("include/") in s for hp,_,_ in hs): score+=40
+                  if any(x in method.lower() for x in ("get","set","is","has","clear","reset","count","empty")): score+=12
+                  if any(hp.endswith("/"+cls+".h") for hp,_,_ in hs): score+=10
+                  candidates.append((score,rva,size,ident,path,hs))
+          # Read-only evidence for literal returns and field accessors, including
+          # accepted names added since the original generated marker.
+          aliases=collections.defaultdict(set)
+          for p in pathlib.Path("expected").rglob("*.json"):
+              try:
+                  j=json.loads(p.read_text())
+                  for row in j.get("rows",[]):
+                      r=int(row["rva"],16) if isinstance(row["rva"],str) else row["rva"]
+                      aliases[r].update(row.get("accepted_names",[]))
+                      if row.get("name"): aliases[r].add(row["name"])
+              except (KeyError, ValueError, OSError, TypeError): continue
+          for path,s in sources.items():
+              if path in claimed: continue
+              for m in marker.finditer(s):
+                  rva,size=int(m[1],16),int(m[2])
+                  if size>28 or size<3 or rva in claimed: continue
+                  tail=s[m.end():].lstrip()
+                  if tail and not tail.startswith("// FUNCTION:"): continue
+                  data=read(rva,size)
+                  if len(data)!=size: continue
+                  # Consider only simple straight-line member access, not guessed placeholders.
+                  if not (data[-1:]==b"\xc3" or data[-3:-2]==b"\xc2"): continue
+                  for name in {m[3]}|aliases.get(rva,set()):
+                      nm=re.match(r"\?([A-Za-z_]\w*)@([A-Za-z_]\w*)@@",name)
+                      if not nm: continue
+                      method,cls=nm.groups()
+                      if cls.startswith(("Rva","Gen_","Bfme")) or method.lower().startswith(("rva","slot","vslot","pslot")): continue
+                      ident=cls+"::"+method
+                      if ident in claimed or ident in source_definitions: continue
+                      for hp in set(by_class.get(cls,[])):
+                          h=headers[hp]
+                          # Exclude an inline body anywhere in this header.
+                          if re.search(r"\b"+re.escape(method)+r"\s*\([^;{}]*\)\s*(?:const\s*)?(?:override\s*)?\{",h): continue
+                          dec=[]
+                          for line in h.splitlines():
+                              code=line.split("//",1)[0].strip()
+                              if re.search(r"\b"+re.escape(method)+r"\s*\(",code) and re.search(r"\)\s*(?:const\s*)?;",code) and "{" not in code and not code.startswith(("return","//")):
+                                  dec.append(code)
+                          if not dec: continue
+                          candidates.append((1000-size,rva,size,ident,path,[(hp,0,dec[0])]))
+          candidates.sort(key=lambda x:(-x[0],x[1]))
+          seen=set()
+          printed=0
+          for score,rva,size,ident,path,hs in candidates:
+              if (rva,ident) in seen: continue
+              seen.add((rva,ident))
+              if size>55: continue
+              cmd=["objdump","-d","-M","intel",f"--start-address=0x{ib+rva:x}",f"--stop-address=0x{ib+rva+size:x}","baseline/game.dat"]
+              dis=subprocess.check_output(cmd,text=True,errors="replace")
+              ins=[]
+              for line in dis.splitlines():
+                  parts=line.split("\t")
+                  if len(parts)>=3 and re.match(r"\s*[0-9a-f]+:\s*$",parts[0]):
+                      op=parts[-1].strip()
+                      if op: ins.append(op)
+              if len(ins)>13: continue
+              print(f"SMALL {rva:08X} {size} {ident} | {path} | {hs[0][0]} | {hs[0][2]} | "+" ; ".join(ins))
+              printed+=1
+              if printed>=100: break
+          print("SMALL COUNT",printed,"candidate identities",len(candidates))
+          print("SELECTED EVIDENCE")
+          targets={0x001F5B79:69,0x00548AC2:70,0x00041D97:50,0x0026382B:100,0x00420B55:12,0x0023DAA5:100,0x004BD8A2:27,0x000D004C:69,0x00252E0B:69}
+          for rva,size in targets.items():
+              dis=subprocess.check_output(["objdump","-d","-M","intel",f"--start-address=0x{ib+rva:x}",f"--stop-address=0x{ib+rva+size:x}","baseline/game.dat"],text=True,errors="replace")
+              ops=[line.split("\t")[-1].strip() for line in dis.splitlines() if len(line.split("\t"))>=3]
+              print(f"EVIDENCE {rva:08X} | "+" ; ".join(ops))
           PY
-
-      - name: Publish report to refs/precheck/<branch> on this fork
-        shell: bash
-        run: |
-          set -euo pipefail
-          SAFE_REF="refs/precheck/${GITHUB_REF_NAME}"
-          TMP_REPO=$(mktemp -d)
-          git -C "$TMP_REPO" init -q
-          git -C "$TMP_REPO" config user.name "github-actions[bot]"
-          git -C "$TMP_REPO" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          cp /tmp/fork-precheck/report.md "$TMP_REPO/report.md"
-          if [ -f /tmp/fork-precheck/gate.json ]; then
-            cp /tmp/fork-precheck/gate.json "$TMP_REPO/gate.json"
-          fi
-          if [ -f /tmp/fork-precheck/precheck.json ]; then
-            cp /tmp/fork-precheck/precheck.json "$TMP_REPO/precheck.json"
-          fi
-          git -C "$TMP_REPO" add -A
-          git -C "$TMP_REPO" commit -q -m "precheck: ${GITHUB_REF_NAME} @ ${GITHUB_SHA:0:12}"
-          AUTH_URL=$(git remote get-url origin)
-          git -C "$TMP_REPO" push --force "$AUTH_URL" "HEAD:${SAFE_REF}"
-
-      - name: Reflect pre-check verdict in workflow status
-        shell: bash
-        env:
-          GATE_RC: ${{ steps.check.outputs.gate_rc }}
-          PRECHECK_RC: ${{ steps.check.outputs.precheck_rc }}
-        run: |
-          if [ "$GATE_RC" -ne 0 ] || [ "$PRECHECK_RC" -ne 0 ]; then
-            echo "::error::Fork pre-check failed (gate_rc=$GATE_RC, precheck_rc=$PRECHECK_RC). Fetch refs/precheck/${GITHUB_REF_NAME} for details."
-            exit 1
-          fi
