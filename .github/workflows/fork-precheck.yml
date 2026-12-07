@@ -1,8 +1,8 @@
-name: "Recovery wave 7: Apt clip-stack cleanup"
+name: "Recovery wave 8: retail field-table evidence"
 on:
   push:
     branches:
-      - cloud-precheck/typed-wave7-20261207
+      - cloud-precheck/field-table-wave8-20261207
 permissions: {}
 jobs:
   precheck:
@@ -17,8 +17,8 @@ jobs:
       max-parallel: 6
       matrix:
         include:
-          - item: 'apt-clip-stack-shutdown'
-            rva: '0x006E0020'
+          - item: 'clearance-testing-field-parse'
+            rva: '0x00483C1A'
     env:
       BASE: 'e15819e51720aa964c489f96ffce472db2f9d9e5'
       ITEM: ${{ matrix.item }}
@@ -45,41 +45,116 @@ jobs:
           git branch -f main "$BASE"
           python3 - <<'PY'
           import json, os, pathlib, re
-          changes=json.loads("{\"apt-clip-stack-shutdown\":[{\"path\":\"src/unk/G006E0020.cpp\",\"include\":\"#include \\\"Apt/AptMath.h\\\"\"},{\"path\":\"src/unk/G006E0020.cpp\",\"include\":\"#include \\\"Apt/DogmaAllocator.h\\\"\"},{\"path\":\"src/unk/G006E0020.cpp\",\"marker\":\"0x006E0020\",\"body\":\"void AptMath::ClipStackShutdown()\\n{\\n    if (m_pClipStack)\\n    {\\n        g_pDogmaPoolManager->freeBlock(m_pClipStackBlock, m_nStackCapacity * sizeof(ClipTransform_t) + 0x10);\\n        m_pClipStack = 0;\\n    }\\n}\"}]}")
           import subprocess
           prs = json.loads(subprocess.check_output(["gh","api","--paginate","--slurp","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True))
           for page in prs:
               for pr in page:
                   words=(str(pr.get("title",""))+"\n"+str(pr.get("body",""))).lower()
-                  if "clipstackshutdown" in words or "006e0020" in words or "0x6e0020" in words:
+                  if "clearancetestingslowdeathbehaviormoduledata::buildfieldparse" in words or "00483c1a" in words or "0x483c1a" in words:
                       raise SystemExit("Target already claimed by PR "+str(pr["number"]))
-          for op in changes[os.environ["ITEM"]]:
-              p=pathlib.Path(op["path"])
-              raw=p.read_bytes()
-              nl=b"\r\n" if b"\r\n" in raw else b"\n"
-              def enc(s):
-                  return s.encode("utf-8").replace(b"\n",nl)
-              if "include" in op:
-                  addition=enc(op["include"])
-                  if addition not in raw:
-                      first=raw.index(b"// FUNCTION: BFME2 ")
-                      raw=raw[:first]+addition+nl+raw[first:]
-              elif "marker" in op:
-                  pattern=rb"(?m)^// FUNCTION: BFME2 "+op["marker"].encode()+rb" [^\r\n]*\r?\n"
-                  found=list(re.finditer(pattern,raw))
-                  if len(found)!=1 or enc(op["body"]) in raw:
-                      raise SystemExit("Ambiguous or already implemented target: "+str(p))
-                  pos=found[0].end()
-                  tail=raw[pos:].lstrip()
-                  if tail and not tail.startswith(b"// FUNCTION: BFME2 "):
-                      raise SystemExit("Target is not blank: "+str(p))
-                  raw=raw[:pos]+enc(op["body"])+nl+raw[pos:]
+          import pathlib, re, struct
+          # Read the table from retail PE data, not from guessed INI names.
+          b=pathlib.Path("baseline/game.dat").read_bytes()
+          pe=struct.unpack_from("<I",b,0x3c)[0]
+          assert b[pe:pe+4]==b"PE\0\0"
+          opt=pe+24
+          assert struct.unpack_from("<H",b,opt)[0]==0x10b
+          ib=struct.unpack_from("<I",b,opt+28)[0]
+          hdr=opt+struct.unpack_from("<H",b,pe+20)[0]
+          sections=[]
+          for i in range(struct.unpack_from("<H",b,pe+6)[0]):
+              n,vs,va,sz,off,_,_,_,_,ch=struct.unpack_from("<8sIIIIIIHHI",b,hdr+40*i)
+              sections.append((va,sz,off,ch))
+          def readva(va,n):
+              rva=va-ib
+              for start,size,off,ch in sections:
+                  if start<=rva and rva+n<=start+size:
+                      return b[off+rva-start:off+rva-start+n]
+              raise ValueError(f"VA outside file-backed section: {va:x}")
+          def cstring(va):
+              buf=bytearray()
+              for i in range(120):
+                  x=readva(va+i,1)
+                  if x==b"\0":
+                      return buf.decode("ascii")
+                  buf.extend(x)
+              raise ValueError("Unterminated INI token")
+          # Only use existing, declared field parsers with an unambiguous retail
+          # name, or an explicit address annotation on their exact declaration.
+          declarations={}
+          callbacks={}
+          for cl,hp in [("INI","include/Common/INI.h"),("GeometryInfo","include/Common/Geometry.h")]:
+              txt=pathlib.Path(hp).read_text()
+              declarations[cl]=set()
+              for line in txt.splitlines():
+                  m=re.search(r"\bstatic\s+void\s+([A-Za-z_]\w*)\s*\(\s*INI\s*\*[^,]*,\s*void\s*\*[^,]*,\s*void\s*\*[^,]*,\s*const\s+void\s*\*[^)]*\)\s*;",line)
+                  if not m:
+                      continue
+                  name=m[1]
+                  declarations[cl].add(name)
+                  comment=line[m.end():]
+                  a=re.search(r"^\s*//\s*0x([0-9A-Fa-f]{6,8})\b",comment)
+                  if a:
+                      callbacks.setdefault(ib+int(a[1],16),set()).add(cl+"::"+name)
+          for src in pathlib.Path("src").rglob("*.cpp"):
+              if str(src).startswith(("src/Code/Tools/","src/stlport-","src/gamespy-sdk/")):
+                  continue
+              txt=src.read_text(errors="replace")
+              for m in re.finditer(r"(?m)^// FUNCTION: BFME2 0x([0-9a-fA-F]+) size=\d+ name=\?([A-Za-z_]\w*)@(INI|GeometryInfo)@@SAX\S+",txt):
+                  rva,name,cl=m.groups()
+                  if name in declarations[cl]:
+                      callbacks.setdefault(ib+int(rva,16),set()).add(cl+"::"+name)
+          cls="ClearanceTestingSlowDeathBehaviorModuleData"
+          members={0x190:"m_clearanceGeometry",0x1ec:"m_clearanceGeometryOffset",0x1f8:"m_clearanceMaxHeight",0x1fc:"m_clearanceMaxHeightFraction",0x200:"m_clearanceMinHeight",0x204:"m_clearanceMinHeightFraction"}
+          rows=[]
+          for i in range(32):
+              token,parser,userdata,offset=struct.unpack("<IIII",readva(0xC49CB0+16*i,16))
+              if not any((token,parser,userdata,offset)):
+                  break
+              if not token or not parser:
+                  raise SystemExit("Malformed or unsupported field table")
+              name=cstring(token)
+              names=callbacks.get(parser,set())
+              print(f"RETAIL FIELD {name!r}: parser RVA 0x{parser-ib:08X} {sorted(names)} userData 0x{userdata:08X} member offset 0x{offset:X}")
+              rows.append((name,names,userdata,offset))
+          else:
+              raise SystemExit("Field table did not terminate")
+          if not rows:
+              raise SystemExit("Empty retail field table")
+          out=[]
+          reasons=[]
+          for name,names,userdata,offset in rows:
+              if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*",name) or len(names)!=1 or userdata or offset not in members:
+                  reasons.append(name+": unresolved callback, user data, or layout")
+                  continue
+              cb=next(iter(names))
+              if offset==0x190:
+                  good=cb.startswith("GeometryInfo::parseGeometry")
+              elif offset==0x1ec:
+                  good=cb=="INI::parseCoord3D"
               else:
-                  old=enc(op["old"])
-                  if raw.count(old)!=1:
-                      raise SystemExit("Ambiguous exact source anchor: "+str(p))
-                  raw=raw.replace(old,enc(op["replacement"]),1)
-              p.write_bytes(raw)
+                  good=cb in {"INI::parseReal","INI::parsePercentToReal","INI::parsePositiveNonZeroReal","INI::dup_002F02F","INI::dup_002F082"}
+              if not good:
+                  reasons.append(name+": callback incompatible with typed member")
+                  continue
+              out.append(f'\t{{ "{name}", {cb}, 0, offsetof({cls}, {members[offset]}) }},')
+          if reasons or {r[3] for r in rows}!=set(members):
+              raise SystemExit("EVIDENCE HOLD: "+str(reasons)+"; exact typed offset coverage required")
+          p=pathlib.Path("src/unk/G00483C1A.cpp")
+          raw=p.read_bytes()
+          marker=rb"(?m)^// FUNCTION: BFME2 0x00483C1A [^\r\n]*\r?\n"
+          m=list(re.finditer(marker,raw))
+          if len(m)!=1 or raw[m[0].end():].strip():
+              raise SystemExit("Target is not blank or unique")
+          if any(re.search(r"\b"+cls+r"::buildFieldParse\s*\(",q.read_text(errors="replace")) for q in pathlib.Path("src").rglob("*.cpp")):
+              raise SystemExit("Definition already exists")
+          nl=b"\r\n" if b"\r\n" in raw else b"\n"
+          def enc(s): return s.encode().replace(b"\n",nl)
+          table='static const FieldParse s_clearanceTestingFields[] =\n{\n'+'\n'.join(out)+'\n\t{ 0, 0, 0, 0 }\n};\n\n'
+          prefix='#include "GameLogic/Module/ClearanceTestingSlowDeathBehaviorModuleData.h"\n#include "Common/INI.h"\n\n'
+          body=f'void {cls}::buildFieldParse(MultiIniFieldParse &parse)\n{{\n\tSlowDeathBehaviorModuleData::buildFieldParse(parse);\n\tparse.add(s_clearanceTestingFields, 0);\n}}\n'
+          p.write_bytes(raw[:m[0].start()]+enc(prefix+table)+raw[m[0].start():m[0].end()]+enc(body))
+          print("Retail field table resolved to existing typed declarations")
           PY
           git add -u
           python3 - <<'PY'
@@ -264,7 +339,7 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --quiet upstream main
-          git diff --quiet "$BASE" upstream/main -- src/unk/G006E0020.cpp include/Apt/AptMath.h include/Apt/DogmaAllocator.h
+          git diff --quiet "$BASE" upstream/main -- src/unk/G00483C1A.cpp include/GameLogic/Module/ClearanceTestingSlowDeathBehaviorModuleData.h include/GameLogic/Module/SlowDeathBehaviorModuleData.h include/Common/INI.h include/Common/Geometry.h
           python3 - <<'PY'
           import json, os, pathlib, re, subprocess
           import subprocess
@@ -272,7 +347,7 @@ jobs:
           for page in prs:
               for pr in page:
                   words=(str(pr.get("title",""))+"\n"+str(pr.get("body",""))).lower()
-                  if "clipstackshutdown" in words or "006e0020" in words or "0x6e0020" in words:
+                  if "clearancetestingslowdeathbehaviormoduledata::buildfieldparse" in words or "00483c1a" in words or "0x483c1a" in words:
                       raise SystemExit("Target already claimed by PR "+str(pr["number"]))
           def git(*args):
               return subprocess.check_output(["git", *args], text=True)
