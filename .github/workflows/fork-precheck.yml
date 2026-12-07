@@ -1,33 +1,36 @@
-name: Fork VC++ 7.1 pre-check (claude.ai/code)
-
-# Runs ONLY on contributor forks so cloud sandboxes like claude.ai/code (which
-# can only attach the contributor's fork and lack local Wine/Docker) get full
-# G1-G8 source-rule + Visual C++ 7.1 byte-match feedback automatically.
-#
-# After pushing a branch to your fork, fetch the verdict purely via git:
-#   git fetch origin refs/precheck/<branch> && git show FETCH_HEAD:report.md
-
+name: Isolated fork recovery wave 3
 on:
   push:
-    branches-ignore:
-      - main
-      - 'ci-feedback/**'
-  workflow_dispatch:
-
+    branches:
+      - cloud-precheck/recovery-wave3
 permissions: {}
-
-concurrency:
-  group: bfme2-fork-precheck-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   precheck:
-    name: Gate + VC++ 7.1 pre-check on fork
-    if: github.repository != 'Open-BFME/BFME2-Rebuild'
+    name: PR #${{ matrix.pr }} (${{ matrix.rva }})
+    if: github.repository == 'raisinbran/BFME2-Rebuild'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: write
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        include:
+          - pr: 1073
+            head: 'c626d82ef0401fab249a89b75da10be700b03f09'
+            rva: '0x2c8e83'
+          - pr: 1068
+            head: 'c1cfe4d179fd4cbf60c9de7f8836017b9af9dd28'
+            rva: '0x709610'
+          - pr: 1081
+            head: '698381e6b61607ca6ba8a52262b773accb1321b4'
+            rva: '0x7236c0'
+    env:
+      BASE: '774740dccf0efc35d3ea4d01bc6cc85f56e4a01e'
+      PR_HEAD: ${{ matrix.head }}
+      PR_NUMBER: ${{ matrix.pr }}
+      TARGET_RVA: ${{ matrix.rva }}
     steps:
       - name: Check out fork branch
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -35,13 +38,66 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
 
-      - name: Fetch upstream main
+      - name: Prepare isolated candidate on exact main
         shell: bash
         run: |
           set -euo pipefail
-          git remote add upstream https://github.com/Open-BFME/BFME2-Rebuild.git 2>/dev/null || \
-            git remote set-url upstream https://github.com/Open-BFME/BFME2-Rebuild.git
+          mkdir -p /tmp/fork-precheck
+          exec > >(tee /tmp/fork-precheck/prepare.txt) 2>&1
+          git remote add upstream https://github.com/Open-BFME/BFME2-Rebuild.git 2>/dev/null || git remote set-url upstream https://github.com/Open-BFME/BFME2-Rebuild.git
           git fetch --quiet upstream main
+          git merge-base --is-ancestor "$BASE" upstream/main
+          git cat-file -e "$PR_HEAD^{commit}" || git fetch --quiet origin "$PR_HEAD"
+          OLD_BASE=$(git merge-base "$BASE" "$PR_HEAD")
+          git checkout --detach "$BASE"
+          git branch -f main "$BASE"
+          git diff --binary "$OLD_BASE" "$PR_HEAD" | git apply --3way --index
+          python3 - <<'PY'
+          import os, pathlib, re
+          pr = int(os.environ["PR_NUMBER"])
+          def edit(path, old, new):
+              p = pathlib.Path(path)
+              s = p.read_bytes()
+              a, b = old.encode(), new.encode()
+              if s.count(a) != 1:
+                  raise SystemExit(f"Unexpected source for {path}")
+              p.write_bytes(s.replace(a,b))
+          if pr == 1073:
+              p = pathlib.Path("src/unk/G002C8E83.cpp")
+              s = p.read_text()
+              block = '#include "GameLogic/Module/ProductionUpdate.h"\n\nUnsignedByte ProductionUpdate::pslot25() const\n{\n\treturn m_unk0x11C;\n}'
+              assert s.count(block) == 1
+              s = s.replace(block, "").rstrip() + "\n"
+              marker = '// FUNCTION: BFME2 0x002C8E83'
+              i = s.index(marker)
+              j = s.index("\n",i)
+              s = s[:i] + '#include "GameLogic/Module/ProductionUpdate.h"\n\n' + s[i:j+1] + 'UnsignedByte ProductionUpdate::pslot25() const\n{\n\treturn m_unk0x13C;\n}\n\n' + s[j+1:]
+              p.write_text(s)
+          elif pr == 1068:
+              edit("src/unk/G007095F0.cpp",
+                   "\tspRegBlockCurrentFrameBase = 0;\n\tsnRegBlockCurrentFrameCount = 0;\n\n\tfor (int i = 0; i < snRegisterBlockSize; ++i)\n\t\tspRegBlockBase[i] = gpUndefinedValue;",
+                   "\tspRegBlockCurrentFrameBase = spRegBlockBase;\n\n\tfor (int i = 0; i < snRegisterBlockSize; ++i)\n\t\tspRegBlockBase[i] = gpUndefinedValue;\n\n\tsnRegBlockCurrentFrameCount = 0;")
+          elif pr == 963:
+              edit("src/unk/G004BDB25.cpp","\tsetDamageState(getDamageState());","\tBodyDamageType state = getDamageState();\n\tsetDamageState(state);")
+          elif pr == 1081:
+              edit("src/unk/G007236C0.cpp","\treturn result.StartBad ? NEG : POS;","\tif (result.StartBad)\n\t\treturn NEG;\n\treturn POS;")
+          elif pr == 904:
+              p = pathlib.Path("include/WWMath/Vector3.h")
+              s = p.read_bytes()
+              needle = b"\tstatic void Cross_Product(const Vector3 &a, const Vector3 &b, Vector3 *result)"
+              assert s.count(needle) == 1 and b"Normalized_Cross_Product" not in s
+              p.write_bytes(s.replace(needle, b"\tstatic void Normalized_Cross_Product(const Vector3 &a, const Vector3 &b, Vector3 *result);\n" + needle))
+          PY
+          git add -u
+          if git diff --cached --quiet; then echo 'No candidate changes remain'; exit 1; fi
+          TREE=$(git write-tree)
+          export GIT_AUTHOR_NAME="github-actions[bot]" GIT_COMMITTER_NAME="github-actions[bot]"
+          export GIT_AUTHOR_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
+          export GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+          CANDIDATE=$(printf 'Retest PR #%s on pinned upstream main\n' "$PR_NUMBER" | git commit-tree "$TREE" -p "$PR_HEAD" -p "$BASE")
+          git checkout --detach "$CANDIDATE"
+          echo "$CANDIDATE" > /tmp/fork-precheck/candidate.txt
+          git diff --stat "$BASE" HEAD
 
       - name: Cache verified VC++ 7.1 toolchain
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
@@ -60,7 +116,7 @@ jobs:
           set -euo pipefail
           sudo dpkg --add-architecture i386
           sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends wine wine32:i386
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends wine wine32:i386 g++ llvm-18-dev
 
       - name: Verify or fetch VC++ 7.1 toolchain
         shell: bash
@@ -74,10 +130,10 @@ jobs:
         run: |
           set +e
           mkdir -p /tmp/fork-precheck
-          python3 tools/gates/gate.py . upstream/main HEAD --json /tmp/fork-precheck/gate.json > /tmp/fork-precheck/gate.txt 2>&1
+          python3 tools/gates/gate.py . main HEAD --json /tmp/fork-precheck/gate.json > /tmp/fork-precheck/gate.txt 2>&1
           GATE_RC=$?
           python3 tools/local_check/precheck.py \
-            --base upstream/main \
+            --base main \
             --head HEAD \
             --backend host \
             --json /tmp/fork-precheck/precheck.json > /tmp/fork-precheck/precheck.txt 2>&1
@@ -86,7 +142,65 @@ jobs:
           echo "precheck_rc=$PRECHECK_RC" >> "$GITHUB_OUTPUT"
           exit 0
 
+      - name: Collect focused diagnostics on changed, unmatched functions
+        if: steps.check.outputs.precheck_rc == '1' && steps.check.outputs.gate_rc == '0'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, pathlib, subprocess, sys
+          out = pathlib.Path("/tmp/fork-precheck")
+          verdict = out / "precheck.json"
+          if not verdict.exists():
+              sys.exit(0)
+          data = json.loads(verdict.read_text())
+          sys.path.insert(0, str(pathlib.Path("tools/local_check").resolve()))
+          import precheck
+          judge = precheck.JudgeRunner("host", precheck.load_toolchain(None, auto_setup=False), pathlib.Path.cwd())
+          env = judge._host_env()
+          changed = set(data.get("changed", []))
+          targets = [r for r in data.get("functions", []) if r["tu"] in changed and r["after"] == "PARTIAL" and r["before"] != "PARTIAL"][:4]
+          for row in targets:
+              rva = row["rva"]
+              if not rva.startswith("0x") or not row["tu"].startswith("src/"):
+                  continue
+              with (out / ("diff-" + rva + ".txt")).open("w", encoding="utf-8") as log:
+                  subprocess.run(
+                      [sys.executable, "tools/judge/bin/judge.py", "HEAD", row["tu"], "--diff", rva],
+                      env=env, stdout=log, stderr=subprocess.STDOUT, check=False, timeout=120
+                  )
+          PY
+
+
+      - name: Scratch compiler profile diagnostic
+        if: steps.check.outputs.gate_rc == '0' && steps.check.outputs.precheck_rc == '1' && (matrix.pr == 1068 || matrix.pr == 1081)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, os, sys, subprocess
+          sys.path.insert(0,str(pathlib.Path("tools/local_check").resolve()))
+          import precheck
+          judge = precheck.JudgeRunner("host",precheck.load_toolchain(None,auto_setup=False),pathlib.Path.cwd())
+          env = judge._host_env()
+          p=pathlib.Path("tools/judge/bin/judge.py")
+          src=p.read_bytes()
+          old=b'"-EHsc-", "-O1", "-arch:SSE"'
+          if src.count(old)!=1:
+              raise SystemExit("compiler default was not as expected")
+          tu={"1068":"src/unk/G007095F0.cpp","1081":"src/unk/G007236C0.cpp"}[os.environ["PR_NUMBER"]]
+          try:
+              p.write_bytes(src.replace(old,b'"-EHsc-", "-O2", "-arch:SSE"'))
+              with open("/tmp/fork-precheck/profile-o2.txt","w") as log:
+                  print("SCRATCH O2 DIAGNOSTIC ONLY; no protected profile or candidate changes",file=log,flush=True)
+                  subprocess.run([sys.executable,str(p),"HEAD",tu,"--diff",os.environ["TARGET_RVA"]],env=env,stdout=log,stderr=subprocess.STDOUT,timeout=150,check=False)
+          finally:
+              p.write_bytes(src)
+          PY
+          git diff --exit-code HEAD -- tools/judge/bin/judge.py
+
       - name: Build concise report.md
+        if: always()
         shell: bash
         env:
           GATE_RC: ${{ steps.check.outputs.gate_rc }}
@@ -97,20 +211,21 @@ jobs:
           import json, os, pathlib, subprocess
 
           sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-          base = subprocess.check_output(["git", "merge-base", "upstream/main", "HEAD"], text=True).strip()
+          base = os.environ["BASE"]
           branch = os.environ.get("GITHUB_REF_NAME", "HEAD")
-          gate_rc = int(os.environ.get("GATE_RC", "1"))
-          precheck_rc = int(os.environ.get("PRECHECK_RC", "1"))
+          gate_rc = int(os.environ.get("GATE_RC") or "2")
+          precheck_rc = int(os.environ.get("PRECHECK_RC") or "2")
           status = "PASS" if (gate_rc == 0 and precheck_rc == 0) else "FAIL"
 
           out_dir = pathlib.Path("/tmp/fork-precheck")
+          out_dir.mkdir(parents=True, exist_ok=True)
           gate_txt = (out_dir / "gate.txt").read_text(encoding="utf-8", errors="replace").strip() if (out_dir / "gate.txt").exists() else ""
           pre_txt = (out_dir / "precheck.txt").read_text(encoding="utf-8", errors="replace").strip() if (out_dir / "precheck.txt").exists() else ""
 
           lines = [
               f"# Fork Pre-check Report: `{status}`",
               "",
-              f"- **Branch:** `{branch}`",
+              f"- **PR:** #{os.environ['PR_NUMBER']} | **Target:** {os.environ['TARGET_RVA']}",
               f"- **Head SHA:** `{sha}`",
               f"- **Merge base (`upstream/main`):** `{base[:12]}`",
               f"- **gate.py exit:** `{gate_rc}` | **precheck.py exit:** `{precheck_rc}`",
@@ -128,40 +243,75 @@ jobs:
           ]
           report = "\n".join(lines)
           (out_dir / "report.md").write_text(report, encoding="utf-8")
-          summary = os.environ.get("GITHUB_STEP_SUMMARY")
-          if summary:
-              with open(summary, "a", encoding="utf-8") as fh:
-                  fh.write(report + "\n")
           PY
 
-      - name: Publish report to refs/precheck/<branch> on this fork
+      - name: Sanitize reports before publication
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
-          SAFE_REF="refs/precheck/${GITHUB_REF_NAME}"
-          TMP_REPO=$(mktemp -d)
-          git -C "$TMP_REPO" init -q
-          git -C "$TMP_REPO" config user.name "github-actions[bot]"
-          git -C "$TMP_REPO" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          cp /tmp/fork-precheck/report.md "$TMP_REPO/report.md"
-          if [ -f /tmp/fork-precheck/gate.json ]; then
-            cp /tmp/fork-precheck/gate.json "$TMP_REPO/gate.json"
-          fi
-          if [ -f /tmp/fork-precheck/precheck.json ]; then
-            cp /tmp/fork-precheck/precheck.json "$TMP_REPO/precheck.json"
-          fi
-          git -C "$TMP_REPO" add -A
-          git -C "$TMP_REPO" commit -q -m "precheck: ${GITHUB_REF_NAME} @ ${GITHUB_SHA:0:12}"
-          AUTH_URL=$(git remote get-url origin)
-          git -C "$TMP_REPO" push --force "$AUTH_URL" "HEAD:${SAFE_REF}"
+          python3 - <<'PY'
+          import os, pathlib, re
+          out = pathlib.Path("/tmp/fork-precheck")
+          out.mkdir(parents=True, exist_ok=True)
+          email = re.compile(r"[A-Z0-9._%+\[\]-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.I)
+          trailer = re.compile(r"(?im)^\s*(?:co.authored.by|generated.by|requested.by|signed.off.by|reviewed.by|assisted.by)\s*:.*$")
+          for p in out.iterdir():
+              if p.is_file() and p.suffix in (".txt", ".json", ".md"):
+                  s = p.read_text(encoding="utf-8", errors="replace")
+                  s = email.sub(lambda m: m.group(0) if m.group(0).lower().endswith("@users.noreply.github.com") else "[redacted email]", s)
+                  s = trailer.sub("[redacted attribution]", s)
+                  p.write_text(s, encoding="utf-8")
+          report = out / "report.md"
+          if report.is_file():
+              s = report.read_text(encoding="utf-8")
+              print(s)
+              summary = os.environ.get("GITHUB_STEP_SUMMARY")
+              if summary:
+                  with open(summary, "a", encoding="utf-8") as fh:
+                      fh.write(s + "\n")
+          PY
 
-      - name: Reflect pre-check verdict in workflow status
+      - name: Upload exact-head verification report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: fork-precheck-pr-${{ matrix.pr }}
+          path: /tmp/fork-precheck/
+          if-no-files-found: warn
+
+      - name: Verify target gain and publish only regression-free candidate
+        if: always() && steps.check.outcome == 'success'
         shell: bash
         env:
           GATE_RC: ${{ steps.check.outputs.gate_rc }}
           PRECHECK_RC: ${{ steps.check.outputs.precheck_rc }}
         run: |
-          if [ "$GATE_RC" -ne 0 ] || [ "$PRECHECK_RC" -ne 0 ]; then
-            echo "::error::Fork pre-check failed (gate_rc=$GATE_RC, precheck_rc=$PRECHECK_RC). Fetch refs/precheck/${GITHUB_REF_NAME} for details."
-            exit 1
-          fi
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, pathlib, re, subprocess
+          def git(*args):
+              return subprocess.check_output(["git", *args], text=True)
+          out = pathlib.Path("/tmp/fork-precheck")
+          if os.environ.get("GATE_RC") != "0" or os.environ.get("PRECHECK_RC") != "0":
+              raise SystemExit("NOT PUBLISHED: gate or precheck failed")
+          data = json.loads((out / "precheck.json").read_text())
+          base = os.environ["BASE"]
+          sha = git("rev-parse", "HEAD").strip()
+          if data["head"] != sha or data["base"] != base or data["rules"]:
+              raise SystemExit("NOT PUBLISHED: incorrect comparison or regression")
+          target = int(os.environ["TARGET_RVA"], 16)
+          rows = [r for r in data["functions"] if int(r["rva"],16) == target]
+          if not any(r["after"] == "MATCH" and r["before"] != "MATCH" for r in rows):
+              raise SystemExit("NOT PUBLISHED: target did not gain MATCH")
+          author, committer, message = git("show", "-s", "--format=%ae%n%ce%n%B", sha).split("\n", 2)
+          email = re.compile(r"[A-Z0-9._%+\[\]-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.I)
+          safe = re.compile(r"[A-Z0-9._%+\[\]-]+@users\.noreply\.github\.com", re.I)
+          trailer = re.compile(r"(?im)^\s*(?:co.authored.by|generated.by|requested.by|signed.off.by|reviewed.by|assisted.by|attributed.to)\s*:")
+          patch = git("diff", "--no-ext-diff", "--unified=0", base, sha)
+          added = "\n".join(x[1:] for x in patch.splitlines() if x.startswith("+") and not x.startswith("+++"))
+          if not all(safe.fullmatch(x) for x in (author, committer)) or trailer.search(message + "\n" + added) or any(not safe.fullmatch(x) for x in email.findall(message + "\n" + added)):
+              raise SystemExit("NOT PUBLISHED: privacy pre-push check failed")
+          print("VERIFIED TARGET MATCH; source and compiler gates pass; privacy pre-push check passes")
+          PY
+          git push origin "HEAD:refs/heads/cloud-verified/pr-$PR_NUMBER-774740dc-w3"
