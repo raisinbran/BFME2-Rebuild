@@ -13,6 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Inspect current retail and declared missing rows
         env:
@@ -20,7 +21,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git checkout --detach HEAD^
+          git checkout --detach 07d855ac82ef3a1edc517ef1f7732bdacb06c93a
           test "$(git rev-parse HEAD)" = '07d855ac82ef3a1edc517ef1f7732bdacb06c93a'
           python3 - <<'PY'
           import pathlib, re, struct, subprocess, json, collections, os
@@ -68,7 +69,11 @@ jobs:
           for p in pathlib.Path("src").rglob("*.cpp"):
               if not str(p).startswith(("src/Code/Tools/","src/stlport-","src/gamespy-sdk/")):
                   sources[str(p)]=p.read_text(errors="replace")
-          source_definitions="\n".join(sources.values())
+          source_definitions=set(re.findall(r"\b([A-Za-z_]\w*::[A-Za-z_]\w*)\s*\(", "\n".join(sources.values())))
+          by_class=collections.defaultdict(list)
+          for hp,h in headers.items():
+              for m in re.finditer(r"\b(?:class|struct)\s+([A-Za-z_]\w*)\s*(?:[:{]|\r?\n\s*[:{])",h):
+                  by_class[m[1]].append(hp)
           candidates=[]
           marker=re.compile(r"(?m)^// FUNCTION: BFME2 0x([0-9a-fA-F]+) size=(\d+) name=(\S+)[^\r\n]*")
           missing=0
@@ -86,12 +91,12 @@ jobs:
                   tail=s[m.end():]
                   next_text=re.sub(r"^\s*","",tail,count=1)
                   if next_text and not next_text.startswith("// FUNCTION:"): continue
-                  if re.search(r"\b"+re.escape(ident)+r"\s*\(",source_definitions): continue
+                  if ident in source_definitions: continue
                   missing+=1
                   # Restrict to already declared methods. Avoid conjectural placeholder classes and new headers.
                   hs=[]
-                  for hp,h in headers.items():
-                      if not re.search(r"\b(?:class|struct)\s+"+re.escape(cls)+r"\s*(?:[:{]|\r?\n\s*[:{])",h): continue
+                  for hp in set(by_class.get(cls,[])):
+                      h=headers[hp]
                       if not re.search(r"\b"+re.escape(method)+r"\s*\(",h): continue
                       for i,line in enumerate(h.splitlines()):
                           if re.search(r"\b"+re.escape(method)+r"\s*\(",line) and len(line.strip())<230 and ";" in line and "{" not in line and not line.lstrip().startswith("//"):
