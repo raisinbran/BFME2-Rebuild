@@ -1,8 +1,8 @@
-name: "Recovery wave 6: typed factory candidates"
+name: "Recovery wave 10: typed data factories and identity methods"
 on:
   push:
     branches:
-      - cloud-precheck/factory-wave6-20261207
+      - cloud-precheck/typed-factory-name-wave10-20261207
 permissions: {}
 jobs:
   plan:
@@ -28,110 +28,172 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --quiet https://github.com/Open-BFME/BFME2-Rebuild.git main
-          git merge-base --is-ancestor e15819e51720aa964c489f96ffce472db2f9d9e5 FETCH_HEAD
-          git checkout --detach e15819e51720aa964c489f96ffce472db2f9d9e5
+          git merge-base --is-ancestor 7889b4afd3a8831c93fd72ad16c39fe57456b15e FETCH_HEAD
+          git checkout --detach 7889b4afd3a8831c93fd72ad16c39fe57456b15e
           python3 - <<'PY'
           import collections, json, os, pathlib, re, struct, subprocess
           from pathlib import Path
-          old={0x000A6120,0x00420B55,0x00547A77,0x004BD8A2,0x00187660,0x004E9353,0x006BD470,0x000D004C,0x00252E0B,0x00041D97,0x001F5B79}
-          claim_addr=set()
-          claim_names=set()
-          claim_paths=set()
-          data=subprocess.check_output(["gh","api","--paginate","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True)
-          dec=json.JSONDecoder()
-          prs=0
-          while data.strip():
-              data=data.lstrip()
-              page,end=dec.raw_decode(data)
-              data=data[end:]
-              for p in page:
-                  prs+=1
-                  s=p["title"]+"\n"+(p.get("body") or "")
-                  claim_addr.update(int(x,16) for x in re.findall(r"\b0x([0-9a-fA-F]{5,8})\b",s))
-                  claim_names.update(re.findall(r"\b([A-Za-z_]\w*)::friend_newModuleInstance\b",s))
-                  claim_paths.update(re.findall(r"(?im)^Claim:\s*(src/[^\s]+)",s))
-          # A previous claim may identify the class without a qualified method.
-          claimed_text=subprocess.check_output(["gh","api","--paginate","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100","--jq",".[] | .title + \"\\n\" + (.body // \"\")"],text=True)
-          sources={}
-          ctors=collections.defaultdict(set)
-          ctor_pat=re.compile(r"(?m)^// FUNCTION: BFME2 0x([0-9A-Fa-f]+) size=\d+ name=\?\?0([A-Za-z_]\w*)@@QAE@PAVThing@@PBVModuleData@@@Z\b")
-          marker=re.compile(r"(?m)^// FUNCTION: BFME2 (0x[0-9A-Fa-f]+) size=(\d+) name=\?friend_newModuleInstance@([A-Za-z_]\w*)@@SAPAVModule@@PAVThing@@PBVModuleData@@@Z[^\r\n]*\r?\n")
-          for p in Path("src").rglob("*.cpp"):
-              if str(p).startswith(("src/Code/Tools/","src/stlport-","src/gamespy-sdk/")):
-                  continue
-              s=p.read_text(errors="replace")
-              sources[str(p)]=s
-              for m in ctor_pat.finditer(s):
-                  ctors[m[2]].add(int(m[1],16))
-          definitions=set(re.findall(r"\b([A-Za-z_]\w*)::friend_newModuleInstance\s*\(","\n".join(sources.values())))
+          old={0x000A6120,0x00420B55,0x00547A77,0x004BD8A2,0x00187660,0x004E9353,0x006BD470,0x000D004C,0x00252E0B,0x00041D97,0x001F5B79,0x00252D2A,0x006E0020,0x00483C1A,0x0049AC5F}
+          pages=json.loads(subprocess.check_output(["gh","api","--paginate","--slurp","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True))
+          prs=[p for page in pages for p in page]
+          claims="\n".join(p["title"]+"\n"+(p.get("body") or "") for p in prs)
+          addresses={int(x,16) for x in re.findall(r"\b0x([0-9A-Fa-f]{5,8})\b",claims)}
+          paths=set(re.findall(r"(?im)^Claim:\s*(src/[^\s]+)",claims))
+          sources={str(p):p.read_text(errors="replace") for p in Path("src").rglob("*.cpp") if not str(p).startswith(("src/Code/Tools/","src/stlport-","src/gamespy-sdk/"))}
+          rows=collections.defaultdict(set)
+          markers=[]
+          for path,s in sources.items():
+              for m in re.finditer(r"(?m)^// FUNCTION: BFME2 (0x[0-9A-Fa-f]+) size=(\d+) name=(\S+)[^\r\n]*\r?\n",s):
+                  addr,n,name=int(m[1],16),int(m[2]),m[3]
+                  rows[name].add(addr)
+                  tail=s[m.end():].lstrip()
+                  if not tail or tail.startswith("// FUNCTION:"):
+                      markers.append((addr,n,name,path))
+          defs=set()
+          for s in sources.values():
+              for m in re.finditer(r"\b([A-Za-z_]\w*)::(friend_newModuleData|GetSnapshotName|getModuleNameKey)\s*\([^;{}]*\)\s*(?:const\s*)?\{",s):
+                  defs.add((m[1],m[2]))
           headers=collections.defaultdict(list)
           for p in Path("include").rglob("*.h"):
               if "Draft" not in p.parts:
                   headers[p.stem].append(p)
-          candidates=[]
+          image=Path("baseline/game.dat").read_bytes()
+          u16=lambda n:struct.unpack_from("<H",image,n)[0]
+          u32=lambda n:struct.unpack_from("<I",image,n)[0]
+          pe=u32(0x3c)
+          assert image[pe:pe+4]==b"PE\0\0" and u16(pe+24)==0x10b
+          ib=u32(pe+24+28)
+          assert ib==0x400000
+          sections=[]
+          for k in range(u16(pe+6)):
+              q=pe+24+u16(pe+20)+40*k
+              sections.append((u32(q+12),u32(q+16),u32(q+20)))
+          def retail(va,n):
+              rva=va-ib
+              for start,size,off in sections:
+                  if start<=rva and rva+n<=start+size:
+                      return image[off+rva-start:off+rva-start+n]
+              return b""
+          def literal(va,cls):
+              expected=cls.encode("ascii")+b"\0"
+              return retail(va,len(expected))==expected
+          def disasm(rva,n):
+              result=subprocess.check_output(["objdump","-d","-M","intel","--start-address="+hex(ib+rva),"--stop-address="+hex(ib+rva+n),"baseline/game.dat"],text=True)
+              return [parts[-1].strip() for line in result.splitlines() if len(parts:=line.split("\t"))>=3]
+          def shape(rva,n,cls):
+              # Compare the complete established name-key instruction shape, keeping call
+              # targets fixed and preserving repeated references to each static object.
+              seen={}
+              strings=0
+              norm=[]
+              for ins in disasm(rva,n):
+                  target=re.fullmatch(r"(j[a-z]+)\s+(0x[0-9a-fA-F]+)(?:\s+.*)?",ins)
+                  if target and ib+rva<=int(target[2],16)<ib+rva+n:
+                      norm.append(target[1]+" local+"+str(int(target[2],16)-ib-rva))
+                      continue
+                  arg=re.fullmatch(r"push\s+(0x[0-9a-fA-F]+)",ins)
+                  if arg and literal(int(arg[1],16),cls):
+                      strings+=1
+                      norm.append("push NAME")
+                      continue
+                  if re.match(r"(call|j[a-z]+)\s+",ins):
+                      norm.append(ins)
+                      continue
+                  def memory(m):
+                      val=int(m[0],16)
+                      if val>=ib and retail(val,1):
+                          return seen.setdefault(val,"MEM"+str(len(seen)))
+                      return m[0]
+                  norm.append(re.sub(r"0x[0-9a-fA-F]+",memory,ins))
+              return tuple(norm) if strings==1 else None
+          key_ref=shape(0x0049A67C,69,"HordeAIUpdate")
+          # Derive the INI helper address from the source marker when present, otherwise
+          # verify the established call pattern in the implemented SupplyTruck data factory.
+          ini_addrs={a for name,aa in rows.items() if name.startswith("?initFromINIMultiProc@INI@@") for a in aa}
+          def calls(ins):
+              return [int(m[1],16) for x in ins if (m:=re.match(r"call\s+(0x[0-9a-fA-F]+)\b",x))]
+          reference_calls=calls(disasm(0x0024EF11,84))
+          ini_target=(next(iter(ini_addrs))+ib) if len(ini_addrs)==1 else (reference_calls[-1] if len(reference_calls)==4 and reference_calls[:2]==[0xA29188,0x42FDA0] else None)
           rejects=collections.Counter()
-          for path,s in sources.items():
-              if path in claim_paths: continue
-              for m in marker.finditer(s):
-                  rva,n,cls=int(m[1],16),int(m[2]),m[3]
-                  if rva in old or rva in claim_addr or rva+0x400000 in claim_addr or cls in claim_names or cls in definitions or re.search(r"\b"+re.escape(cls)+r"\b",claimed_text):
-                      rejects["already claimed, defined, or tested"]+=1
+          candidates=[]
+          for rva,n,name,path in markers:
+              match=re.fullmatch(r"\?(friend_newModuleData|GetSnapshotName|getModuleNameKey)@([A-Za-z_]\w*)@@(.+)",name)
+              if not match:
+                  continue
+              method,cls,sig=match.groups()
+              if rva in old or rva in addresses or rva+ib in addresses or path in paths or (cls,method) in defs or re.search(r"\b"+re.escape(cls)+r"\b",claims):
+                  rejects["claimed, defined, or tested"]+=1
+                  continue
+              if len(headers[cls])!=1:
+                  rejects["header identity unavailable"]+=1
+                  continue
+              hp=headers[cls][0]
+              h=hp.read_text(errors="replace")
+              clean=re.sub(r"/\*[\s\S]*?\*/|//[^\n]*","",h)
+              if not re.search(r"\b(?:class|struct)\s+"+re.escape(cls)+r"\s*(?::[^;{]+)?\{",clean):
+                  rejects["class declaration unavailable"]+=1
+                  continue
+              kind=""
+              if method=="friend_newModuleData":
+                  if sig!="SAPAVModuleData@@PAVINI@@@Z" or n not in (81,84):
                       continue
-                  if n not in (56,59,65):
+                  if not re.search(r"\bstatic\s+ModuleData\s*\*\s*friend_newModuleData\s*\(\s*INI\s*\*\s*\w*\s*\)\s*;",clean) or not re.search(r"\bstatic\s+void\s+buildFieldParse\s*\(\s*MultiIniFieldParse\s*&\s*\w*\s*\)\s*;",clean):
+                      rejects["data factory declaration unavailable"]+=1
                       continue
-                  tail=s[m.end():].lstrip()
-                  if tail and not tail.startswith("// FUNCTION:"):
-                      continue
-                  if len(ctors[cls])!=1 or len(headers[cls])!=1:
-                      rejects["constructor or header identity unresolved"]+=1
-                      continue
-                  hp=headers[cls][0]
-                  h=hp.read_text(errors="replace")
-                  if not re.search(r"\bclass\s+"+re.escape(cls)+r"\s*:",h):
-                      continue
-                  # Existing typed declarations only. No declaration or layout changes.
-                  if not re.search(r"\bstatic\s+Module\s*\*\s*friend_newModuleInstance\s*\(\s*Thing\s*\*\s*\w*\s*,\s*const\s+ModuleData\s*\*\s*\w*\s*\)\s*;",h):
-                      rejects["factory declaration missing"]+=1
-                      continue
-                  if not re.search(r"\b"+re.escape(cls)+r"\s*\(\s*Thing\s*\*\s*\w*\s*,\s*const\s+ModuleData\s*\*\s*\w*\s*\)\s*;",h):
-                      rejects["typed constructor declaration missing"]+=1
+                  ctors=rows["??0"+cls+"@@QAE@XZ"]
+                  parsers=rows["?buildFieldParse@"+cls+"@@SAXAAVMultiIniFieldParse@@@Z"]
+                  if len(ctors)!=1 or len(parsers)!=1 or ini_target is None:
+                      rejects["constructor or parser identity unavailable"]+=1
                       continue
                   sizes={int(x,16) for x in re.findall(r"sizeof\s*\(\s*"+re.escape(cls)+r"\s*\)\s*==\s*0x([0-9a-fA-F]+)",h)}
                   if not sizes:
                       sizes={int(x,16) for x in re.findall(r"\bSIZE\s+0x([0-9a-fA-F]+)\b",h)}
                   if len(sizes)!=1:
-                      rejects["layout size unresolved"]+=1
+                      rejects["data size unavailable"]+=1
                       continue
                   size=next(iter(sizes))
-                  ctor=next(iter(ctors[cls]))
-                  # Confirm the original allocates the typed size and calls that exact
-                  # constructor; no raw bytes or disassembly are published.
-                  dis=subprocess.check_output(["objdump","-d","-M","intel","--start-address="+hex(rva+0x400000),"--stop-address="+hex(rva+0x400000+n),"baseline/game.dat"],text=True)
-                  ins=[line.split("\t")[-1].strip() for line in dis.splitlines() if len(line.split("\t"))>=3]
-                  calls=[int(a,16) for x in ins if (a:=(re.match(r"call\s+(0x[0-9a-fA-F]+)\b",x) or [None,None])[1])]
-                  if calls!=[0xA29188,0x42FDA0,ctor+0x400000] or not any(re.fullmatch(r"push\s+"+hex(size),x) for x in ins) or not any(re.fullmatch(r"ret\s*",x) for x in ins):
-                      rejects["retail allocation or call pattern differs"]+=1
+                  ctor,parser=next(iter(ctors)),next(iter(parsers))
+                  ins=disasm(rva,n)
+                  if calls(ins)!=[0xA29188,0x42FDA0,ctor+ib,ini_target] or not any(re.fullmatch(r"push\s+"+hex(size),x) for x in ins) or not any(re.fullmatch(r"push\s+"+hex(parser+ib),x) for x in ins):
+                      rejects["data factory retail shape differs"]+=1
                       continue
-                  candidates.append({"item":cls.lower()+"-factory","cls":cls,"rva":f"0x{rva:08X}","path":path,"header":str(hp).removeprefix("include/"),"size":size,"ctor":f"0x{ctor:08X}"})
-          # Prefer the direct discovery result, then small targets in separate TUs.
-          candidates.sort(key=lambda c:(c["cls"]!="RandomSoundSelectorClientBehavior",c["size"],c["rva"]))
-          # Separate TUs when possible; each candidate is built in its own fresh tree.
+                  kind="data-factory"
+              elif method=="GetSnapshotName":
+                  if n!=6 or sig not in ("UBEPBDXZ","MBEPBDXZ","QBEPBDXZ"):
+                      continue
+                  if not re.search(r"\b(?:const\s+char|char\s+const)\s*\*\s*GetSnapshotName\s*\(\s*(?:void\s*)?\)\s*const\s*;",clean):
+                      rejects["snapshot declaration unavailable"]+=1
+                      continue
+                  code=retail(ib+rva,6)
+                  if len(code)!=6 or code[0]!=0xb8 or code[5]!=0xc3 or not literal(struct.unpack_from("<I",code,1)[0],cls):
+                      rejects["snapshot literal differs"]+=1
+                      continue
+                  kind="snapshot-name"
+              elif method=="getModuleNameKey":
+                  if sig!="UBE?AW4NameKeyType@@XZ" or n!=69:
+                      continue
+                  if not re.search(r"\bNameKeyType\s+getModuleNameKey\s*\(\s*(?:void\s*)?\)\s*const\s*;",clean):
+                      rejects["name key declaration unavailable"]+=1
+                      continue
+                  if key_ref is None or shape(rva,n,cls)!=key_ref:
+                      rejects["name key retail shape differs"]+=1
+                      continue
+                  kind="module-name-key"
+              if kind:
+                  candidates.append({"item":cls.lower()+"-"+kind,"cls":cls,"kind":kind,"method":method,"rva":f"0x{rva:08X}","path":path,"header":str(hp).removeprefix("include/")})
           chosen=[]
-          paths=set()
-          for c in candidates:
-              if c["path"] in paths: continue
+          used=set()
+          for c in sorted(candidates,key=lambda c:({"snapshot-name":0,"data-factory":1,"module-name-key":2}[c["kind"]],c["rva"])):
+              if c["path"] in used:
+                  continue
               chosen.append(c)
-              paths.add(c["path"])
-              if len(chosen)==6: break
-          if len(chosen)<3:
-              for c in candidates:
-                  if c in chosen: continue
-                  chosen.append(c)
-                  if len(chosen)==3: break
-          print("Checked",prs,"open PRs;",len(candidates),"retail-backed typed factories;",len(chosen),"selected")
+              used.add(c["path"])
+              if len(chosen)==6:
+                  break
+          print("Checked",len(prs),"open PRs; candidates",len(candidates),"; selected",len(chosen))
           print("Excluded:",dict(rejects))
           for c in chosen:
-              print("SELECTED",c["rva"],c["cls"],c["path"],"allocation",c["size"],"constructor",c["ctor"])
+              print("SELECTED",c["rva"],c["cls"],c["method"],c["path"])
           with open(os.environ["GITHUB_OUTPUT"],"a") as out:
               print("count="+str(len(chosen)),file=out)
               print("matrix="+json.dumps({"include":chosen},separators=(",",":")),file=out)
@@ -149,12 +211,14 @@ jobs:
       max-parallel: 6
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
-      BASE: 'e15819e51720aa964c489f96ffce472db2f9d9e5'
+      BASE: '7889b4afd3a8831c93fd72ad16c39fe57456b15e'
       ITEM: ${{ matrix.item }}
       TARGET_RVA: ${{ matrix.rva }}
       TARGET_CLASS: ${{ matrix.cls }}
       TARGET_PATH: ${{ matrix.path }}
       TARGET_HEADER: ${{ matrix.header }}
+      TARGET_KIND: ${{ matrix.kind }}
+      TARGET_METHOD: ${{ matrix.method }}
     steps:
       - name: Check out fork branch
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -174,32 +238,43 @@ jobs:
           git checkout --detach "$BASE"
           git branch -f main "$BASE"
           python3 - <<'PY'
-          import os, pathlib, re, subprocess
+          import os, pathlib, re
           p=pathlib.Path(os.environ["TARGET_PATH"])
           cls=os.environ["TARGET_CLASS"]
           header=os.environ["TARGET_HEADER"]
           rva=os.environ["TARGET_RVA"]
+          kind=os.environ["TARGET_KIND"]
+          method=os.environ["TARGET_METHOD"]
           if not re.fullmatch(r"[A-Za-z_]\w*",cls) or not re.fullmatch(r"0x[0-9A-F]{8}",rva) or not re.fullmatch(r"[A-Za-z0-9_/]+\.h",header) or not str(p).startswith("src/") or str(p).startswith("src/Code/Tools/") or not p.is_file():
               raise SystemExit("Invalid candidate")
           if not (pathlib.Path("include")/header).is_file():
               raise SystemExit("Missing existing typed header")
           raw=p.read_bytes()
           nl=b"\r\n" if b"\r\n" in raw else b"\n"
-          def enc(s):
-              return s.encode("utf-8").replace(b"\n",nl)
-          include=enc('#include "'+header+'"')
-          if include not in raw:
-              first=raw.index(b"// FUNCTION: BFME2 ")
-              raw=raw[:first]+include+nl+raw[first:]
-          pattern=rb"(?m)^// FUNCTION: BFME2 "+rva.encode()+rb" [^\r\n]*\r?\n"
-          found=list(re.finditer(pattern,raw))
-          if len(found)!=1 or enc(cls+"::friend_newModuleInstance(") in raw:
+          def enc(s): return s.encode("utf-8").replace(b"\n",nl)
+          includes=[header]
+          if kind=="data-factory" and method=="friend_newModuleData":
+              includes.append("Common/INI.h")
+              body="ModuleData *"+cls+"::friend_newModuleData(INI *ini)\n{\n\t"+cls+" *data = new "+cls+";\n\tif (ini)\n\t\tini->initFromINIMultiProc(data, "+cls+"::buildFieldParse);\n\treturn data;\n}\n"
+          elif kind=="snapshot-name" and method=="GetSnapshotName":
+              body="const char *"+cls+"::GetSnapshotName() const\n{\n\treturn \""+cls+"\";\n}\n"
+          elif kind=="module-name-key" and method=="getModuleNameKey":
+              includes.append("Common/NameKeyGenerator.h")
+              key="The"+cls+"NameKey"
+              body="NameKeyType "+cls+"::getModuleNameKey() const\n{\n\tstatic NameKeyType "+key+" = TheNameKeyGenerator->nameToKey(\""+cls+"\");\n\treturn "+key+";\n}\n"
+          else:
+              raise SystemExit("Unexpected candidate family")
+          for h in includes:
+              inc=enc('#include "'+h+'"')
+              if inc not in raw:
+                  pos=raw.index(b"// FUNCTION: BFME2 ")
+                  raw=raw[:pos]+inc+nl+raw[pos:]
+          found=list(re.finditer(rb"(?m)^// FUNCTION: BFME2 "+rva.encode()+rb" [^\r\n]*\r?\n",raw))
+          if len(found)!=1 or enc(cls+"::"+method+"(") in raw:
               raise SystemExit("Ambiguous or implemented target")
           pos=found[0].end()
-          tail=raw[pos:].lstrip()
-          if tail and not tail.startswith(b"// FUNCTION: BFME2 "):
+          if raw[pos:].lstrip() and not raw[pos:].lstrip().startswith(b"// FUNCTION: BFME2 "):
               raise SystemExit("Target is not blank")
-          body="Module *"+cls+"::friend_newModuleInstance(Thing *thing, const ModuleData *moduleData)\n{\n\treturn new "+cls+"(thing, moduleData);\n}\n"
           raw=raw[:pos]+enc(body)+raw[pos:]
           p.write_bytes(raw)
           PY
@@ -263,35 +338,6 @@ jobs:
           echo "gate_rc=$GATE_RC" >> "$GITHUB_OUTPUT"
           echo "precheck_rc=$PRECHECK_RC" >> "$GITHUB_OUTPUT"
           exit 0
-
-      - name: Collect focused diagnostics on changed, unmatched functions
-        if: steps.check.outputs.precheck_rc == '1' && steps.check.outputs.gate_rc == '0'
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import os, json, pathlib, subprocess, sys
-          out = pathlib.Path("/tmp/fork-precheck")
-          verdict = out / "precheck.json"
-          if not verdict.exists():
-              sys.exit(0)
-          data = json.loads(verdict.read_text())
-          sys.path.insert(0, str(pathlib.Path("tools/local_check").resolve()))
-          import precheck
-          judge = precheck.JudgeRunner("host", precheck.load_toolchain(None, auto_setup=False), pathlib.Path.cwd())
-          env = judge._host_env()
-          changed = set(data.get("changed", []))
-          targets = [r for r in data.get("functions", []) if r["tu"] in changed and r["after"] == "PARTIAL" and r["before"] != "PARTIAL"][:4]
-          for row in targets:
-              rva = row["rva"]
-              if not rva.startswith("0x") or not row["tu"].startswith("src/"):
-                  continue
-              with (out / ("diff-" + rva + ".txt")).open("w", encoding="utf-8") as log:
-                  subprocess.run(
-                      [sys.executable, "tools/judge/bin/judge.py", "HEAD", row["tu"], "--diff", rva],
-                      env=env, stdout=log, stderr=subprocess.STDOUT, check=False, timeout=120
-                  )
-          PY
 
       - name: Build concise report.md
         if: always()
@@ -416,7 +462,7 @@ jobs:
           PY
           # Recheck live upstream claims and the candidate TU before publication.
           git fetch --quiet upstream main
-          if ! git diff --quiet "$BASE" upstream/main -- "$TARGET_PATH" "include/$TARGET_HEADER"; then
+          if ! git diff --quiet "$BASE" upstream/main -- "$TARGET_PATH" "include/$TARGET_HEADER" include/Common/INI.h include/Common/NameKeyGenerator.h; then
             echo "NOT PUBLISHED: upstream changed candidate source or declaration"
             exit 1
           fi
@@ -437,4 +483,4 @@ jobs:
                   if addr in addresses or addr+0x400000 in addresses or re.search(r"\b"+re.escape(cls)+r"\b",s) or path in re.findall(r"(?im)^Claim:\s*(src/[^\s]+)",s):
                       raise SystemExit("NOT PUBLISHED: live claim PR "+str(p["number"]))
           PY
-          git push origin "HEAD:refs/heads/cloud-verified/new-$ITEM-e15819e5"
+          git push origin "HEAD:refs/heads/cloud-verified/new-$ITEM-7889b4af"
