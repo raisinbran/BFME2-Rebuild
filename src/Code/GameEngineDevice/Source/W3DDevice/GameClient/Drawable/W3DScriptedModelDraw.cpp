@@ -21,10 +21,14 @@ void rva000C48DB(void*,void*,void*,void*);
 #include "Common/BitFlagsIO.h"
 #include "WW3D2/MaterialInfoClass.h"
 #include "WW3D2/VertexMaterialClass.h"
+#include "WW3D2/HLodClass.h"
+#include "WW3D2/Shadow.h"
+#include "WWMath/Matrix3D.h"
 #include "GameLogic/Object.h"
 #include "Lib/trig.h"
 #include <math.h>
 #include <stdio.h>
+#include "Common/RandomValue.h"
 
 #define PI 3.14159265359f
 #define TWO_PI 6.28318530718f
@@ -87,7 +91,11 @@ void Rva000B2BFFClamp(Real *angle, Real target)
 // FUNCTION: BFME2 0x000B2D4D size=17 name=?rva000B2D4D@Rva000B2D4D@@QAEXHH@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x000B2D5E size=53 name=?parseRealRange@ModelConditionInfo@@SAXPAVINI@@PAX1PBX@Z evidence=N:ledger tier=A
-
+void parseRealRange(INI *ini, Real *fields)
+{
+	fields[9] = ini->scanReal(ini->getNextToken(NULL));
+	fields[10] = ini->scanReal(ini->getNextToken(NULL));
+}
 // FUNCTION: BFME2 0x000B2D93 size=40 name=?Rva000B2D93_ParseShadowReal@INI@@SAXPAV1@PAX1PBX@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x000B2DBB size=40 name=?Rva000B2DBB_ParseShadowAsciiString@INI@@SAXPAV1@PAX1PBX@Z evidence=?:placeholder tier=A
@@ -95,8 +103,21 @@ void Rva000B2BFFClamp(Real *angle, Real target)
 // FUNCTION: BFME2 0x000B2DE3 size=40 name=?Rva000B2DE3_ParseShadowBool@INI@@SAXPAV1@PAX1PBX@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x000B2E14 size=21 name=?releaseShadows@W3DModelDraw@@UAEXXZ evidence=N:ledger tier=A
+void W3DScriptedModelDraw::releaseShadows()
+{
+	if (m_shadow != NULL)
+		m_shadow->release();
+	m_shadow = NULL;
+}
+
 
 // FUNCTION: BFME2 0x000B2E29 size=35 name=?setShadowsEnabled@W3DModelDraw@@UAEX_N@Z evidence=N:ledger tier=A
+void W3DScriptedModelDraw::setShadowsEnabled(Bool enable)
+{
+	if (m_shadow != NULL)
+		m_shadow->m_enabled = (enable && !m_unk0x4B) ? true : false;
+	m_shadowEnabled = enable;
+}
 
 // FUNCTION: BFME2 0x000B2E4C size=105 name=?Rva000B2E4CComplete@@YA_NPAVRenderAnimationObj@@PAUAnimSlot@@_N@Z evidence=?:placeholder tier=A
 
@@ -113,8 +134,24 @@ void Rva000B2BFFClamp(Real *angle, Real target)
 // FUNCTION: BFME2 0x000B3133 size=24 name=?rva000B3133@Rva000B3133Module@@UAEPAVRva000B3133Part@@XZ evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x000B314B size=32 name=?setTerrainDecalSize@W3DModelDraw@@UAEXMM@Z evidence=N:ledger tier=A
+// Retail expands Shadow::setSize in place here, so the decal's size is written directly.
+void W3DScriptedModelDraw::setTerrainDecalSize(Real x, Real y)
+{
+	Shadow *decal = m_terrainDecal;
+	if (decal != NULL) {
+		decal->m_width = x;
+		decal->m_height = y;
+	}
+}
 
 // FUNCTION: BFME2 0x000B316B size=34 name=?setTerrainDecalOpacity@W3DModelDraw@@UAEXM@Z evidence=N:ledger tier=A
+void W3DScriptedModelDraw::setTerrainDecalOpacity(Real opacity)
+{
+	if (m_terrainDecal != NULL) {
+		m_terrainDecal->setOpacity(static_cast<Int>(255.0f * opacity));
+	}
+}
+
 
 // FUNCTION: BFME2 0x000B3198 size=33 name=?rva000B3198@Rva000B32EF@@QAEXABVCoord3D@@0@Z evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=A
 
@@ -141,14 +178,56 @@ void Rva000B2BFFClamp(Real *angle, Real target)
 // FUNCTION: BFME2 0x000B356F size=218 name=?rva000B356F@Rva000B356F@@QAE_NPAVOBBoxClass@@@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x000B3649 size=133 name=?rva000B3649@Rva000B3649@@QAE_NHPAURva000B3649Out@@@Z evidence=?:placeholder tier=A
+Bool W3DScriptedModelDraw::getCurrentWorldspaceClientBonePositions(const char *boneName, Matrix3D &transform) const
+{
+	if (!m_renderObject)
+		return false;
+	Int boneIndex = m_renderObject->Get_Bone_Index(boneName);
+	if (boneIndex == 0)
+		return false;
+	transform = m_renderObject->Get_Bone_Transform(boneIndex);
+	return true;
+}
 
 // FUNCTION: BFME2 0x000B36CE size=111 name=?Rva000B36CECountSharedEdges@@YAHHHPBURva000B36CEPackedEntry@@HPBH@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x000B373D size=60 name=?setDuration@Rva000B373D@@QAEXI@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x000B377E size=114 name=?setPauseAnimation@W3DModelDraw@@UAEX_N@Z evidence=N:ledger tier=A
+void W3DScriptedModelDraw::setPauseAnimation(Bool pauseAnim)
+{
+	if (m_pauseAnimation == pauseAnim)
+		return;
+
+	m_pauseAnimation = pauseAnim;
+
+	if (m_renderObject != NULL && m_renderObject->Class_ID() == RenderObjClass::CLASSID_HLOD)
+	{
+		float framenum, dummy;
+		int mode, numFrames;
+
+		HLodClass *hlod = static_cast<HLodClass *>(m_renderObject);
+		HAnimClass *anim = hlod->Peek_Animation_And_Info(framenum, numFrames, mode, dummy);
+		if (anim != NULL)
+		{
+			if (m_pauseAnimation)
+			{
+				m_animationMode = mode;
+				hlod->Set_Animation(anim, framenum, RenderObjClass::ANIM_MODE_MANUAL);
+			}
+			else
+			{
+				hlod->Set_Animation(anim, framenum, m_animationMode);
+			}
+		}
+	}
+}
 
 // FUNCTION: BFME2 0x000B37F0 size=28 name=?isVisible@W3DModelDraw@@UBE_NXZ evidence=N:ledger tier=A
+Bool W3DScriptedModelDraw::isVisible() const
+{
+	return m_renderObject && m_renderObject->Is_Really_Visible();
+}
 
 // FUNCTION: BFME2 0x000B380C size=8 name=?enable@Rva000B380CByteOneSetter@@QAEXXZ evidence=?:placeholder tier=A
 
@@ -181,6 +260,11 @@ void Rva000B2BFFClamp(Real *angle, Real target)
 // FUNCTION: BFME2 0x000B3E82 size=20 name=?rva000B3E82@Rva000B3E82@@QAEXE@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x000B3E96 size=29 name=?rva000B3E96@W3DScriptedModelDraw@@QAEHH@Z evidence=?:placeholder tier=A
+Int W3DScriptedModelDraw::slot67(Int count)
+{
+	return GetGameClientRandomValue(0, count - 1,
+		"C:\\projects\\bfme2patch103\\bfme2\\Code\\GameEngineDevice\\Source\\W3DDevice\\GameClient\\Drawable\\W3DScriptedModelDraw.cpp", 10488);
+}
 
 // FUNCTION: BFME2 0x000B3EB3 size=20 name=?rva000B3EB3@ModelConditionFlags@@QBE_NXZ evidence=?:placeholder tier=A
 Bool ModelConditionFlags::rva000B3EB3() const
@@ -260,9 +344,12 @@ Real Object::GetRelativeAngle(const Coord3D *pos) const
 
 // FUNCTION: BFME2 0x000B4670 size=18 name=?rva000B4670@Rva000B2361@@QAEXHH@Z evidence=?:placeholder tier=A
 
-// FUNCTION: BFME2 0x000B4682 size=129 name=?bfmeAssign@Gen_0075EF90@@QAEAAV1@ABV1@@Z evidence=N:ledger tier=A
 
 // FUNCTION: BFME2 0x000B4703 size=547 name=?preMul@Matrix3D@@QAEXABV1@@Z evidence=N:ledger tier=A
+void Matrix3D::preMul(const Matrix3D &that)
+{
+	mul(that, *this);
+}
 
 // FUNCTION: BFME2 0x000B4926 size=21 name=?rva000B4926@Rva000B4926@@QBEABVAsciiString@@XZ evidence=?:placeholder tier=A
 
@@ -437,14 +524,32 @@ const char *DelayedLuaEventList::GetSnapshotName() const
 // FUNCTION: BFME2 0x000B6E5A size=68 name=?Rva000B6E5A_ParseLowercasedString@INI@@SAXPAV1@PAX1PBX@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x000B6E9E size=32 name=?Rva000B6E9E_ParseTurretArtAngle@INI@@SAXPAV1@PAX1PBX@Z evidence=?:placeholder tier=A
-
+void parseTurretArtAngle(INI *ini, char **fields, char *store, const FieldParse *userData)
+{
+	INI::parseAngleReal(ini, fields, fields[53] - 0x10, userData);
+}
 // FUNCTION: BFME2 0x000B6EBE size=32 name=?Rva000B6EBE_ParseTurretArtPitch@INI@@SAXPAV1@PAX1PBX@Z evidence=?:placeholder tier=A
-
+void parseTurretArtPitch(INI *ini, char **fields, char *store, const FieldParse *userData)
+{
+	INI::parseAngleReal(ini, fields, fields[53] - 0xc, userData);
+}
 // FUNCTION: BFME2 0x000B6EDE size=143 name=?doStartOrStopParticleSys@W3DModelDraw@@AAEXXZ evidence=N:ledger tier=A
 
 // FUNCTION: BFME2 0x000B6F6D size=145 name=?setHidden@W3DModelDraw@@UAEX_N@Z evidence=N:ledger tier=A
 
 // FUNCTION: BFME2 0x000B6FFE size=43 name=?setFullyObscuredByShroud@W3DModelDraw@@UAEX_N@Z evidence=N:ledger tier=A
+void W3DScriptedModelDraw::setFullyObscuredByShroud(Bool fullyObscured)
+{
+	if (m_fullyObscuredByShroud != fullyObscured)
+	{
+		m_fullyObscuredByShroud = fullyObscured;
+		if (m_shadow != NULL)
+			m_shadow->m_invisible = fullyObscured;
+		if (m_terrainDecal != NULL)
+			m_terrainDecal->m_invisible = m_fullyObscuredByShroud;
+		doStartOrStopParticleSys();
+	}
+}
 
 // FUNCTION: BFME2 0x000B7029 size=75 name=?GetPortraitImage@Rva000B7029@@UAEPBVImage@@XZ evidence=?:placeholder tier=A
 
@@ -749,7 +854,12 @@ Int W3DScriptedModelDraw::slot66()
 // FUNCTION: BFME2 0x000C48DB size=646 name=?rva000C48DB@@YAXPAX000@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x000C4B61 size=41 name=?rva000C4B61@@YAXPAVINI@@PAX1PBX@Z evidence=?:placeholder tier=A
-
+void parseFXEventSecondary(INI *ini, UnsignedInt *fields)
+{
+	if (fields == NULL)
+		return;
+	rva000C48DB(ini, &fields[46], &fields[49], &fields[45]);
+}
 // FUNCTION: BFME2 0x000C4B8A size=36 name=?parseFXEvent@@YAXPAVINI@@PAX1PBX@Z evidence=N:ledger tier=A
 void parseFXEvent(INI *ini, void *instance, void *store, const void *userData)
 {

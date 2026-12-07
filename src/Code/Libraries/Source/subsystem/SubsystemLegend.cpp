@@ -7,6 +7,16 @@
 // Edges: left=unknown-rows right=unknown-rows; proof_first=false
 // Hypothesis rules: hypothesis:K
 // FUNCTION: BFME2 0x001B49C4 size=117 name=?rva001B49C4@SubsystemLegend@@QAEPAUIniLoadFileList@@VAsciiString@@@Z evidence=?:placeholder tier=B hypothesis:mm1-neighbour-class
+IniLoadFileList *SubsystemLegend::rva001B49C4(AsciiString name)
+{
+	for (_STL::list<IniLoadFileList>::iterator it = m_entries.begin(); it != m_entries.end(); ++it)
+	{
+		AsciiString entryName = it->m_name;
+		if (entryName == name)
+			return &*it;
+	}
+	return NULL;
+}
 // FUNCTION: BFME2 0x001B4A39 size=147 name=??0BfmeVectorRecord001B4A39@@QAE@ABU0@@Z evidence=N:ledger tier=B hypothesis:mm1-neighbour-callers
 // FUNCTION: BFME2 0x001B4ACC size=116 name=??1BfmeVectorRecord001B4A39@@QAE@XZ evidence=N:ledger tier=B hypothesis:mm1-contiguity-callers
 // FUNCTION: BFME2 0x001B4B92 size=198 name=??0BfmeVectorRecord001B4A39@@QAE@XZ evidence=N:ledger tier=B hypothesis:K
@@ -14,6 +24,10 @@
 // FUNCTION: BFME2 0x001B4CD8 size=23 name=?rva001B4CD8@Rva001B4CD8@@QAEXXZ evidence=?:placeholder tier=B hypothesis:K
 
 // FUNCTION: BFME2 0x001B4D16 size=77 name=??1SubsystemLegend@@UAE@XZ evidence=N:ledger tier=B hypothesis:K
+SubsystemLegend::~SubsystemLegend()
+{
+	m_entries.clear();
+}
 
 // FUNCTION: BFME2 0x001B4D7F size=136 name=?parseLoadSubsystem@SubsystemLegend@@QAEXPAVINI@@@Z evidence=N:ledger tier=A
 
