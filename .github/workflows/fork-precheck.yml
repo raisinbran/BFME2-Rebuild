@@ -35,13 +35,23 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
 
-      - name: Fetch upstream main
+      - name: Select verification target
+        if: startsWith(github.ref_name, 'cloud-precheck/')
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/fork-precheck.yml'
+          git checkout --detach HEAD^
+
+      - name: Fetch upstream main and initialize comparison base
         shell: bash
         run: |
           set -euo pipefail
           git remote add upstream https://github.com/Open-BFME/BFME2-Rebuild.git 2>/dev/null || \
             git remote set-url upstream https://github.com/Open-BFME/BFME2-Rebuild.git
           git fetch --quiet upstream main
+          git checkout --detach HEAD
+          git branch -f main "$(git merge-base upstream/main HEAD)"
 
       - name: Cache verified VC++ 7.1 toolchain
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
@@ -60,7 +70,7 @@ jobs:
           set -euo pipefail
           sudo dpkg --add-architecture i386
           sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends wine wine32:i386
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends wine wine32:i386 g++ llvm-18-dev
 
       - name: Verify or fetch VC++ 7.1 toolchain
         shell: bash
@@ -87,6 +97,7 @@ jobs:
           exit 0
 
       - name: Build concise report.md
+        if: always()
         shell: bash
         env:
           GATE_RC: ${{ steps.check.outputs.gate_rc }}
@@ -99,11 +110,12 @@ jobs:
           sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
           base = subprocess.check_output(["git", "merge-base", "upstream/main", "HEAD"], text=True).strip()
           branch = os.environ.get("GITHUB_REF_NAME", "HEAD")
-          gate_rc = int(os.environ.get("GATE_RC", "1"))
-          precheck_rc = int(os.environ.get("PRECHECK_RC", "1"))
+          gate_rc = int(os.environ.get("GATE_RC") or "2")
+          precheck_rc = int(os.environ.get("PRECHECK_RC") or "2")
           status = "PASS" if (gate_rc == 0 and precheck_rc == 0) else "FAIL"
 
           out_dir = pathlib.Path("/tmp/fork-precheck")
+          out_dir.mkdir(parents=True, exist_ok=True)
           gate_txt = (out_dir / "gate.txt").read_text(encoding="utf-8", errors="replace").strip() if (out_dir / "gate.txt").exists() else ""
           pre_txt = (out_dir / "precheck.txt").read_text(encoding="utf-8", errors="replace").strip() if (out_dir / "precheck.txt").exists() else ""
 
@@ -134,6 +146,14 @@ jobs:
                   fh.write(report + "\n")
           PY
 
+      - name: Upload exact-head verification report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: fork-precheck-report
+          path: /tmp/fork-precheck/
+          if-no-files-found: warn
+
       - name: Publish report to refs/precheck/<branch> on this fork
         shell: bash
         run: |
@@ -151,9 +171,29 @@ jobs:
             cp /tmp/fork-precheck/precheck.json "$TMP_REPO/precheck.json"
           fi
           git -C "$TMP_REPO" add -A
-          git -C "$TMP_REPO" commit -q -m "precheck: ${GITHUB_REF_NAME} @ ${GITHUB_SHA:0:12}"
-          AUTH_URL=$(git remote get-url origin)
-          git -C "$TMP_REPO" push --force "$AUTH_URL" "HEAD:${SAFE_REF}"
+          TARGET_SHA=$(git rev-parse HEAD)
+          git -C "$TMP_REPO" commit -q -m "precheck: ${GITHUB_REF_NAME} @ ${TARGET_SHA:0:12}"
+          # Import the report object into the credentialed checkout before pushing.
+          git fetch --quiet "$TMP_REPO" HEAD
+          REPORT_SHA=$(git rev-parse FETCH_HEAD)
+          # Fail closed on non-noreply commit identities, attribution trailers or email addresses.
+          python3 - "$REPORT_SHA" "$TMP_REPO" <<'PY'
+          import pathlib, re, subprocess, sys
+          sha, directory = sys.argv[1:]
+          metadata = subprocess.check_output(
+              ["git", "show", "-s", "--format=%ae%n%ce%n%B", sha], text=True
+          )
+          author, committer, message = metadata.split("\n", 2)
+          safe_email = re.compile(r"[A-Z0-9._%+-]+@users\.noreply\.github\.com", re.I)
+          email = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.I)
+          trailer = re.compile(r"(?im)^\s*(?:co.authored.by|generated.by|requested.by|signed.off.by|reviewed.by|assisted.by)\s*:")
+          report = "\n".join(p.read_text(errors="replace") for p in pathlib.Path(directory).glob("*") if p.is_file())
+          if not all(safe_email.fullmatch(x) for x in (author, committer)) or trailer.search(message) or any(
+              not safe_email.fullmatch(x) for x in email.findall(message + "\n" + report)
+          ):
+              raise SystemExit("Report publication blocked by commit privacy check")
+          PY
+          git push --force origin "$REPORT_SHA:$SAFE_REF"
 
       - name: Reflect pre-check verdict in workflow status
         shell: bash
