@@ -1,8 +1,8 @@
-name: "New recovery candidates wave 5: definition order and emitted destructor"
+name: "Recovery wave 7: Apt clip-stack cleanup"
 on:
   push:
     branches:
-      - cloud-precheck/new-wave5-order-20261207
+      - cloud-precheck/typed-wave7-20261207
 permissions: {}
 jobs:
   precheck:
@@ -17,12 +17,10 @@ jobs:
       max-parallel: 6
       matrix:
         include:
-          - item: 'win32-thing-factory-order'
-            rva: '0x00041D97'
-          - item: 'particle-handle-emission-diagnostic'
-            rva: '0x001F5B79'
+          - item: 'apt-clip-stack-shutdown'
+            rva: '0x006E0020'
     env:
-      BASE: '07d855ac82ef3a1edc517ef1f7732bdacb06c93a'
+      BASE: 'e15819e51720aa964c489f96ffce472db2f9d9e5'
       ITEM: ${{ matrix.item }}
       TARGET_RVA: ${{ matrix.rva }}
     steps:
@@ -33,6 +31,8 @@ jobs:
           persist-credentials: true
 
       - name: Prepare isolated candidate on exact main
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -45,7 +45,14 @@ jobs:
           git branch -f main "$BASE"
           python3 - <<'PY'
           import json, os, pathlib, re
-          changes=json.loads("{\"win32-thing-factory-order\":[{\"path\":\"src/Code/GameEngineDevice/Source/Win32Device/Common/Win32GameEngine.cpp\",\"include\":\"#include \\\"GameClient/W3DThingFactory.h\\\"\"},{\"path\":\"src/Code/GameEngineDevice/Source/Win32Device/Common/Win32GameEngine.cpp\",\"old\":\"Win32GameEngine::~Win32GameEngine()\\n{\",\"replacement\":\"ThingFactory *Win32GameEngine::createThingFactory()\\n{\\n\\treturn new W3DThingFactory;\\n}\\n\\nWin32GameEngine::~Win32GameEngine()\\n{\"}],\"particle-handle-emission-diagnostic\":[{\"path\":\"src/Code/GameEngine/Source/GameClient/System/FXParticleSystem.cpp\",\"marker\":\"0x001F5B79\",\"body\":\"void ParticleSystemManager::destroyParticleSystemByID(ParticleSystemID id)\\n{\\n\\tParticleSystemHandle particleSystem = findParticleSystemByID(id);\\n\\tif (particleSystem)\\n\\t\\tparticleSystem->destroy();\\n}\"}]}")
+          changes=json.loads("{\"apt-clip-stack-shutdown\":[{\"path\":\"src/unk/G006E0020.cpp\",\"include\":\"#include \\\"Apt/AptMath.h\\\"\"},{\"path\":\"src/unk/G006E0020.cpp\",\"include\":\"#include \\\"Apt/DogmaAllocator.h\\\"\"},{\"path\":\"src/unk/G006E0020.cpp\",\"marker\":\"0x006E0020\",\"body\":\"void AptMath::ClipStackShutdown()\\n{\\n    if (m_pClipStack)\\n    {\\n        g_pDogmaPoolManager->freeBlock(m_pClipStackBlock, m_nStackCapacity * sizeof(ClipTransform_t) + 0x10);\\n        m_pClipStack = 0;\\n    }\\n}\"}]}")
+          import subprocess
+          prs = json.loads(subprocess.check_output(["gh","api","--paginate","--slurp","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True))
+          for page in prs:
+              for pr in page:
+                  words=(str(pr.get("title",""))+"\n"+str(pr.get("body",""))).lower()
+                  if "clipstackshutdown" in words or "006e0020" in words or "0x6e0020" in words:
+                      raise SystemExit("Target already claimed by PR "+str(pr["number"]))
           for op in changes[os.environ["ITEM"]]:
               p=pathlib.Path(op["path"])
               raw=p.read_bytes()
@@ -153,8 +160,6 @@ jobs:
           env = judge._host_env()
           changed = set(data.get("changed", []))
           targets = [r for r in data.get("functions", []) if r["tu"] in changed and r["after"] == "PARTIAL" and r["before"] != "PARTIAL"][:4]
-          if os.environ.get("ITEM") == "particle-handle-emission-diagnostic":
-              targets.append({"rva":"0x1f88a8","tu":"src/Code/GameEngine/Source/GameClient/System/FXParticleSystem.cpp"})
           for row in targets:
               rva = row["rva"]
               if not rva.startswith("0x") or not row["tu"].startswith("src/"):
@@ -255,10 +260,20 @@ jobs:
         env:
           GATE_RC: ${{ steps.check.outputs.gate_rc }}
           PRECHECK_RC: ${{ steps.check.outputs.precheck_rc }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          git fetch --quiet upstream main
+          git diff --quiet "$BASE" upstream/main -- src/unk/G006E0020.cpp include/Apt/AptMath.h include/Apt/DogmaAllocator.h
           python3 - <<'PY'
           import json, os, pathlib, re, subprocess
+          import subprocess
+          prs = json.loads(subprocess.check_output(["gh","api","--paginate","--slurp","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True))
+          for page in prs:
+              for pr in page:
+                  words=(str(pr.get("title",""))+"\n"+str(pr.get("body",""))).lower()
+                  if "clipstackshutdown" in words or "006e0020" in words or "0x6e0020" in words:
+                      raise SystemExit("Target already claimed by PR "+str(pr["number"]))
           def git(*args):
               return subprocess.check_output(["git", *args], text=True)
           out = pathlib.Path("/tmp/fork-precheck")
@@ -286,4 +301,4 @@ jobs:
               raise SystemExit("NOT PUBLISHED: privacy pre-push check failed")
           print("VERIFIED TARGET MATCH; source and compiler gates pass; privacy pre-push check passes")
           PY
-          git push origin "HEAD:refs/heads/cloud-verified/new-$ITEM-07d855ac"
+          git push origin "HEAD:refs/heads/cloud-verified/new-$ITEM-e15819e5"
