@@ -69,7 +69,7 @@ jobs:
           for p in pathlib.Path("src").rglob("*.cpp"):
               if not str(p).startswith(("src/Code/Tools/","src/stlport-","src/gamespy-sdk/")):
                   sources[str(p)]=p.read_text(errors="replace")
-          source_definitions=set(re.findall(r"\b([A-Za-z_]\w*::[A-Za-z_]\w*)\s*\(", "\n".join(sources.values())))
+          source_definitions=set(re.findall(r"\b([A-Za-z_]\w*::[A-Za-z_]\w*)\s*\(", "\n".join(list(sources.values())+list(headers.values()))))
           by_class=collections.defaultdict(list)
           for hp,h in headers.items():
               for m in re.finditer(r"\b(?:class|struct)\s+([A-Za-z_]\w*)\s*(?:[:{]|\r?\n\s*[:{])",h):
@@ -100,7 +100,12 @@ jobs:
                       if not re.search(r"\b"+re.escape(method)+r"\s*\(",h): continue
                       for i,line in enumerate(h.splitlines()):
                           if re.search(r"\b"+re.escape(method)+r"\s*\(",line) and len(line.strip())<230 and ";" in line and "{" not in line and not line.lstrip().startswith("//"):
-                              hs.append((hp,i+1,line.strip()))
+                              declaration=line.split("//",1)[0].strip()
+                              if re.search(r"\)\s*(?:const\s*)?(?:=\s*(?:0|default|delete)\s*)?;",declaration) and not re.search(r"=\s*(?:0|default|delete)\s*;",declaration):
+                                  hs.append((hp,i+1,declaration))
+                  # Conservative skip: any same-name inline implementation in associated headers.
+                  if any(re.search(r"\b"+re.escape(method)+r"\s*\([^;{}]*\)\s*(?:const\s*)?(?:override\s*)?\{",headers[hp]) for hp in by_class.get(cls,[])):
+                      continue
                   if not hs: continue
                   data=read(rva,size)
                   if len(data)!=size: continue
@@ -112,10 +117,10 @@ jobs:
                   candidates.append((score,rva,size,ident,path,hs))
           candidates.sort(key=lambda x:(-x[0],x[1]))
           print("Open PRs checked:",pr_count,"; unclaimed blank named rows:",missing,"; with declarations:",len(candidates))
-          for score,rva,size,ident,path,hs in candidates[:55]:
+          for score,rva,size,ident,path,hs in candidates[:95]:
               print(f"CANDIDATE {rva:08X} {size} {ident} | {path}")
               for hp,i,l in hs[:2]:
-                  print(f"DECL {hp}:{i} {l}")
+                  print(f"DECL {hp}:{i} {l[:150]}")
               # Compact instruction mnemonics/operands, not the raw bytes.
               cmd=["objdump","-d","-M","intel",f"--start-address=0x{ib+rva:x}",f"--stop-address=0x{ib+rva+size:x}","baseline/game.dat"]
               dis=subprocess.check_output(cmd,text=True,errors="replace")
@@ -125,5 +130,5 @@ jobs:
                   if len(parts)>=3 and re.match(r"\s*[0-9a-f]+:\s*$",parts[0]):
                       op=parts[-1].strip()
                       if op: ins.append(op)
-              print("SHAPE "+ " ; ".join(ins[:18]))
+              print("SHAPE "+ " ; ".join(ins[:12]))
           PY
