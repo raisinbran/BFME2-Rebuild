@@ -1,13 +1,145 @@
-name: "New recovery candidates wave 5: definition order and emitted destructor"
+name: "Recovery wave 6: typed factory candidates"
 on:
   push:
     branches:
-      - cloud-precheck/new-wave5-order-20261207
+      - cloud-precheck/factory-wave6-20261207
 permissions: {}
 jobs:
+  plan:
+    if: github.repository == 'raisinbran/BFME2-Rebuild'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+      count: ${{ steps.select.outputs.count }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select unclaimed typed factories with retail evidence
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --quiet https://github.com/Open-BFME/BFME2-Rebuild.git main
+          git merge-base --is-ancestor e15819e51720aa964c489f96ffce472db2f9d9e5 FETCH_HEAD
+          git checkout --detach e15819e51720aa964c489f96ffce472db2f9d9e5
+          python3 - <<'PY'
+          import collections, json, os, pathlib, re, struct, subprocess
+          from pathlib import Path
+          old={0x000A6120,0x00420B55,0x00547A77,0x004BD8A2,0x00187660,0x004E9353,0x006BD470,0x000D004C,0x00252E0B,0x00041D97,0x001F5B79}
+          claim_addr=set()
+          claim_names=set()
+          claim_paths=set()
+          data=subprocess.check_output(["gh","api","--paginate","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True)
+          dec=json.JSONDecoder()
+          prs=0
+          while data.strip():
+              data=data.lstrip()
+              page,end=dec.raw_decode(data)
+              data=data[end:]
+              for p in page:
+                  prs+=1
+                  s=p["title"]+"\n"+(p.get("body") or "")
+                  claim_addr.update(int(x,16) for x in re.findall(r"\b0x([0-9a-fA-F]{5,8})\b",s))
+                  claim_names.update(re.findall(r"\b([A-Za-z_]\w*)::friend_newModuleInstance\b",s))
+                  claim_paths.update(re.findall(r"(?im)^Claim:\s*(src/[^\s]+)",s))
+          # A previous claim may identify the class without a qualified method.
+          claimed_text=subprocess.check_output(["gh","api","--paginate","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100","--jq",".[] | .title + \"\\n\" + (.body // \"\")"],text=True)
+          sources={}
+          ctors=collections.defaultdict(set)
+          ctor_pat=re.compile(r"(?m)^// FUNCTION: BFME2 0x([0-9A-Fa-f]+) size=\d+ name=\?\?0([A-Za-z_]\w*)@@QAE@PAVThing@@PBVModuleData@@@Z\b")
+          marker=re.compile(r"(?m)^// FUNCTION: BFME2 (0x[0-9A-Fa-f]+) size=(\d+) name=\?friend_newModuleInstance@([A-Za-z_]\w*)@@SAPAVModule@@PAVThing@@PBVModuleData@@@Z[^\r\n]*\r?\n")
+          for p in Path("src").rglob("*.cpp"):
+              if str(p).startswith(("src/Code/Tools/","src/stlport-","src/gamespy-sdk/")):
+                  continue
+              s=p.read_text(errors="replace")
+              sources[str(p)]=s
+              for m in ctor_pat.finditer(s):
+                  ctors[m[2]].add(int(m[1],16))
+          definitions=set(re.findall(r"\b([A-Za-z_]\w*)::friend_newModuleInstance\s*\(","\n".join(sources.values())))
+          headers=collections.defaultdict(list)
+          for p in Path("include").rglob("*.h"):
+              if "Draft" not in p.parts:
+                  headers[p.stem].append(p)
+          candidates=[]
+          rejects=collections.Counter()
+          for path,s in sources.items():
+              if path in claim_paths: continue
+              for m in marker.finditer(s):
+                  rva,n,cls=int(m[1],16),int(m[2]),m[3]
+                  if rva in old or rva in claim_addr or rva+0x400000 in claim_addr or cls in claim_names or cls in definitions or re.search(r"\b"+re.escape(cls)+r"\b",claimed_text):
+                      rejects["already claimed, defined, or tested"]+=1
+                      continue
+                  if n not in (56,59,65):
+                      continue
+                  tail=s[m.end():].lstrip()
+                  if tail and not tail.startswith("// FUNCTION:"):
+                      continue
+                  if len(ctors[cls])!=1 or len(headers[cls])!=1:
+                      rejects["constructor or header identity unresolved"]+=1
+                      continue
+                  hp=headers[cls][0]
+                  h=hp.read_text(errors="replace")
+                  if not re.search(r"\bclass\s+"+re.escape(cls)+r"\s*:",h):
+                      continue
+                  # Existing typed declarations only. No declaration or layout changes.
+                  if not re.search(r"\bstatic\s+Module\s*\*\s*friend_newModuleInstance\s*\(\s*Thing\s*\*\s*\w*\s*,\s*const\s+ModuleData\s*\*\s*\w*\s*\)\s*;",h):
+                      rejects["factory declaration missing"]+=1
+                      continue
+                  if not re.search(r"\b"+re.escape(cls)+r"\s*\(\s*Thing\s*\*\s*\w*\s*,\s*const\s+ModuleData\s*\*\s*\w*\s*\)\s*;",h):
+                      rejects["typed constructor declaration missing"]+=1
+                      continue
+                  sizes={int(x,16) for x in re.findall(r"sizeof\s*\(\s*"+re.escape(cls)+r"\s*\)\s*==\s*0x([0-9a-fA-F]+)",h)}
+                  if not sizes:
+                      sizes={int(x,16) for x in re.findall(r"\bSIZE\s+0x([0-9a-fA-F]+)\b",h)}
+                  if len(sizes)!=1:
+                      rejects["layout size unresolved"]+=1
+                      continue
+                  size=next(iter(sizes))
+                  ctor=next(iter(ctors[cls]))
+                  # Confirm the original allocates the typed size and calls that exact
+                  # constructor; no raw bytes or disassembly are published.
+                  dis=subprocess.check_output(["objdump","-d","-M","intel","--start-address="+hex(rva+0x400000),"--stop-address="+hex(rva+0x400000+n),"baseline/game.dat"],text=True)
+                  ins=[line.split("\t")[-1].strip() for line in dis.splitlines() if len(line.split("\t"))>=3]
+                  calls=[int(a,16) for x in ins if (a:=(re.match(r"call\s+(0x[0-9a-fA-F]+)\b",x) or [None,None])[1])]
+                  if calls!=[0xA29188,0x42FDA0,ctor+0x400000] or not any(re.fullmatch(r"push\s+"+hex(size),x) for x in ins) or not any(re.fullmatch(r"ret\s*",x) for x in ins):
+                      rejects["retail allocation or call pattern differs"]+=1
+                      continue
+                  candidates.append({"item":cls.lower()+"-factory","cls":cls,"rva":f"0x{rva:08X}","path":path,"header":str(hp).removeprefix("include/"),"size":size,"ctor":f"0x{ctor:08X}"})
+          # Prefer the direct discovery result, then small targets in separate TUs.
+          candidates.sort(key=lambda c:(c["cls"]!="RandomSoundSelectorClientBehavior",c["size"],c["rva"]))
+          # Separate TUs when possible; each candidate is built in its own fresh tree.
+          chosen=[]
+          paths=set()
+          for c in candidates:
+              if c["path"] in paths: continue
+              chosen.append(c)
+              paths.add(c["path"])
+              if len(chosen)==6: break
+          if len(chosen)<3:
+              for c in candidates:
+                  if c in chosen: continue
+                  chosen.append(c)
+                  if len(chosen)==3: break
+          print("Checked",prs,"open PRs;",len(candidates),"retail-backed typed factories;",len(chosen),"selected")
+          print("Excluded:",dict(rejects))
+          for c in chosen:
+              print("SELECTED",c["rva"],c["cls"],c["path"],"allocation",c["size"],"constructor",c["ctor"])
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:
+              print("count="+str(len(chosen)),file=out)
+              print("matrix="+json.dumps({"include":chosen},separators=(",",":")),file=out)
+          PY
   precheck:
     name: ${{ matrix.item }} (${{ matrix.rva }})
-    if: github.repository == 'raisinbran/BFME2-Rebuild'
+    needs: plan
+    if: needs.plan.outputs.count != '0' && github.repository == 'raisinbran/BFME2-Rebuild'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -15,16 +147,14 @@ jobs:
     strategy:
       fail-fast: false
       max-parallel: 6
-      matrix:
-        include:
-          - item: 'win32-thing-factory-order'
-            rva: '0x00041D97'
-          - item: 'particle-handle-emission-diagnostic'
-            rva: '0x001F5B79'
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
-      BASE: '07d855ac82ef3a1edc517ef1f7732bdacb06c93a'
+      BASE: 'e15819e51720aa964c489f96ffce472db2f9d9e5'
       ITEM: ${{ matrix.item }}
       TARGET_RVA: ${{ matrix.rva }}
+      TARGET_CLASS: ${{ matrix.cls }}
+      TARGET_PATH: ${{ matrix.path }}
+      TARGET_HEADER: ${{ matrix.header }}
     steps:
       - name: Check out fork branch
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -44,35 +174,34 @@ jobs:
           git checkout --detach "$BASE"
           git branch -f main "$BASE"
           python3 - <<'PY'
-          import json, os, pathlib, re
-          changes=json.loads("{\"win32-thing-factory-order\":[{\"path\":\"src/Code/GameEngineDevice/Source/Win32Device/Common/Win32GameEngine.cpp\",\"include\":\"#include \\\"GameClient/W3DThingFactory.h\\\"\"},{\"path\":\"src/Code/GameEngineDevice/Source/Win32Device/Common/Win32GameEngine.cpp\",\"old\":\"Win32GameEngine::~Win32GameEngine()\\n{\",\"replacement\":\"ThingFactory *Win32GameEngine::createThingFactory()\\n{\\n\\treturn new W3DThingFactory;\\n}\\n\\nWin32GameEngine::~Win32GameEngine()\\n{\"}],\"particle-handle-emission-diagnostic\":[{\"path\":\"src/Code/GameEngine/Source/GameClient/System/FXParticleSystem.cpp\",\"marker\":\"0x001F5B79\",\"body\":\"void ParticleSystemManager::destroyParticleSystemByID(ParticleSystemID id)\\n{\\n\\tParticleSystemHandle particleSystem = findParticleSystemByID(id);\\n\\tif (particleSystem)\\n\\t\\tparticleSystem->destroy();\\n}\"}]}")
-          for op in changes[os.environ["ITEM"]]:
-              p=pathlib.Path(op["path"])
-              raw=p.read_bytes()
-              nl=b"\r\n" if b"\r\n" in raw else b"\n"
-              def enc(s):
-                  return s.encode("utf-8").replace(b"\n",nl)
-              if "include" in op:
-                  addition=enc(op["include"])
-                  if addition not in raw:
-                      first=raw.index(b"// FUNCTION: BFME2 ")
-                      raw=raw[:first]+addition+nl+raw[first:]
-              elif "marker" in op:
-                  pattern=rb"(?m)^// FUNCTION: BFME2 "+op["marker"].encode()+rb" [^\r\n]*\r?\n"
-                  found=list(re.finditer(pattern,raw))
-                  if len(found)!=1 or enc(op["body"]) in raw:
-                      raise SystemExit("Ambiguous or already implemented target: "+str(p))
-                  pos=found[0].end()
-                  tail=raw[pos:].lstrip()
-                  if tail and not tail.startswith(b"// FUNCTION: BFME2 "):
-                      raise SystemExit("Target is not blank: "+str(p))
-                  raw=raw[:pos]+enc(op["body"])+nl+raw[pos:]
-              else:
-                  old=enc(op["old"])
-                  if raw.count(old)!=1:
-                      raise SystemExit("Ambiguous exact source anchor: "+str(p))
-                  raw=raw.replace(old,enc(op["replacement"]),1)
-              p.write_bytes(raw)
+          import os, pathlib, re, subprocess
+          p=pathlib.Path(os.environ["TARGET_PATH"])
+          cls=os.environ["TARGET_CLASS"]
+          header=os.environ["TARGET_HEADER"]
+          rva=os.environ["TARGET_RVA"]
+          if not re.fullmatch(r"[A-Za-z_]\w*",cls) or not re.fullmatch(r"0x[0-9A-F]{8}",rva) or not re.fullmatch(r"[A-Za-z0-9_/]+\.h",header) or not str(p).startswith("src/") or str(p).startswith("src/Code/Tools/") or not p.is_file():
+              raise SystemExit("Invalid candidate")
+          if not (pathlib.Path("include")/header).is_file():
+              raise SystemExit("Missing existing typed header")
+          raw=p.read_bytes()
+          nl=b"\r\n" if b"\r\n" in raw else b"\n"
+          def enc(s):
+              return s.encode("utf-8").replace(b"\n",nl)
+          include=enc('#include "'+header+'"')
+          if include not in raw:
+              first=raw.index(b"// FUNCTION: BFME2 ")
+              raw=raw[:first]+include+nl+raw[first:]
+          pattern=rb"(?m)^// FUNCTION: BFME2 "+rva.encode()+rb" [^\r\n]*\r?\n"
+          found=list(re.finditer(pattern,raw))
+          if len(found)!=1 or enc(cls+"::friend_newModuleInstance(") in raw:
+              raise SystemExit("Ambiguous or implemented target")
+          pos=found[0].end()
+          tail=raw[pos:].lstrip()
+          if tail and not tail.startswith(b"// FUNCTION: BFME2 "):
+              raise SystemExit("Target is not blank")
+          body="Module *"+cls+"::friend_newModuleInstance(Thing *thing, const ModuleData *moduleData)\n{\n\treturn new "+cls+"(thing, moduleData);\n}\n"
+          raw=raw[:pos]+enc(body)+raw[pos:]
+          p.write_bytes(raw)
           PY
           git add -u
           python3 - <<'PY'
@@ -153,8 +282,6 @@ jobs:
           env = judge._host_env()
           changed = set(data.get("changed", []))
           targets = [r for r in data.get("functions", []) if r["tu"] in changed and r["after"] == "PARTIAL" and r["before"] != "PARTIAL"][:4]
-          if os.environ.get("ITEM") == "particle-handle-emission-diagnostic":
-              targets.append({"rva":"0x1f88a8","tu":"src/Code/GameEngine/Source/GameClient/System/FXParticleSystem.cpp"})
           for row in targets:
               rva = row["rva"]
               if not rva.startswith("0x") or not row["tu"].startswith("src/"):
@@ -253,6 +380,7 @@ jobs:
         if: always() && steps.check.outcome == 'success'
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           GATE_RC: ${{ steps.check.outputs.gate_rc }}
           PRECHECK_RC: ${{ steps.check.outputs.precheck_rc }}
         run: |
@@ -286,4 +414,27 @@ jobs:
               raise SystemExit("NOT PUBLISHED: privacy pre-push check failed")
           print("VERIFIED TARGET MATCH; source and compiler gates pass; privacy pre-push check passes")
           PY
-          git push origin "HEAD:refs/heads/cloud-verified/new-$ITEM-07d855ac"
+          # Recheck live upstream claims and the candidate TU before publication.
+          git fetch --quiet upstream main
+          if ! git diff --quiet "$BASE" upstream/main -- "$TARGET_PATH" "include/$TARGET_HEADER"; then
+            echo "NOT PUBLISHED: upstream changed candidate source or declaration"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          cls=os.environ["TARGET_CLASS"]
+          addr=int(os.environ["TARGET_RVA"],16)
+          path=os.environ["TARGET_PATH"]
+          raw=subprocess.check_output(["gh","api","--paginate","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True)
+          decoder=json.JSONDecoder()
+          while raw.strip():
+              raw=raw.lstrip()
+              page,end=decoder.raw_decode(raw)
+              raw=raw[end:]
+              for p in page:
+                  s=p["title"]+"\n"+(p.get("body") or "")
+                  addresses={int(x,16) for x in re.findall(r"\b0x([0-9a-fA-F]{5,8})\b",s)}
+                  if addr in addresses or addr+0x400000 in addresses or re.search(r"\b"+re.escape(cls)+r"\b",s) or path in re.findall(r"(?im)^Claim:\s*(src/[^\s]+)",s):
+                      raise SystemExit("NOT PUBLISHED: live claim PR "+str(p["number"]))
+          PY
+          git push origin "HEAD:refs/heads/cloud-verified/new-$ITEM-e15819e5"
