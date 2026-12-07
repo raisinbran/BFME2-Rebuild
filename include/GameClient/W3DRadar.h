@@ -49,6 +49,9 @@ class W3DRadar : public Radar
 public:
 	virtual void refreshTerrain(TerrainLogic *terrain);	// slot 4: refreshes the base, then rebuilds the terrain texture
 	virtual void clearShroud();							// slot 10
+	virtual void reset();								// subsystem slot 2: resets the base, wipes the textures and redraws the terrain and shroud
+	// Rebuilds the view box (the camera's four screen corners as radar offsets) from the current camera.
+	void reconstructViewBox();
 
 protected:
 	void buildTerrainTexture(TerrainLogic *terrain);	// 0x0004FAFF
@@ -67,11 +70,11 @@ private:
 	Bool m_terrainTextureDirty;
 	WW3DFormat m_terrainTextureFormat;
 	Image *m_terrainImage;
-	TextureClass m_terrainTexture;
+	CursorTextureSlot m_terrainTexture;
 	TextureClass m_mapPictureTexture;
 	WW3DFormat m_overlayTextureFormat;
 	Image *m_overlayImage;
-	TextureClass m_overlayTexture;
+	CursorTextureSlot m_overlayTexture;
 	WW3DFormat m_shroudTextureFormat;
 	Image *m_shroudImage;
 	TextureClass m_shroudTexture;
@@ -82,6 +85,11 @@ private:
 	Int m_textureHeight;
 	UnsignedInt m_reserved;
 	Anim2D *m_radarIcons[11];
+	Bool m_reconstructViewBox;
+	unsigned char m_pad14D5[3];
+	Real m_viewAngle;
+	Real m_viewZoom;
+	Coord2D m_viewBox[4];
 };
 
 #endif

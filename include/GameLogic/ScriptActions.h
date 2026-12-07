@@ -61,6 +61,9 @@ public:
   void doNamedKill(Parameter *unit);
   void doEnableInput();
   void doRadarRefresh();
+  void doRadarForceEnable();
+  void doRadarRevertNormal();
+  void doDebugMessage(const AsciiString &message, Bool flag);
   void doTeamHunt(const AsciiString &team);
   void doTeamKill(const AsciiString &team);
   void doNamedSetStoppingDistance(Parameter *unit, float stoppingDistance);
@@ -127,6 +130,8 @@ public:
   void doExcludeAudioEventFromVolumeEnvelope(const AsciiString &);	// 0x003BA9AF
   void doIncludeAudioEventInVolumeEnvelope(const AsciiString &);	// 0x003BA9CA
   void doAmbientSoundsPause(Bool);	// 0x003BBC61
+  void doSetScreenGlowSuppressed(Bool suppressed);	// 0x003BCC81
+  void doDisplayTimedRequest();	// 0x003BCCA2
 public:
   void doAudioSetVolumeEnvelope(Real, Real, Real, Real, Real);	// 0x003BA96F
   void doPlayerGrantScience(const AsciiString &, const AsciiString &);	// 0x003BC6D9
@@ -276,6 +281,7 @@ public:
   void doNamedStopSpecialPower(Parameter *unit);	// 0x003BCD1B
   void doNamedFireSpecialPower2DAtNamed(Parameter *unit, Parameter *target);	// 0x003BCCC6
   void doNamedSetExperienceTrackerValue(Parameter *unit, Int value);	// 0x003BC96F
+  void doNamedSetExperience(Parameter *unit, Int amount);	// 0x003BC93C (ExperienceTracker::rva0039B3D1 sets the experience total)
   void doPlayerAddSkillPoints(const AsciiString &player, Int value);	// 0x003BC7EF
   void doWaterChangeHeight(Parameter *waterName, Real height);
   void doWaterChangeHeightOverTime(Parameter *waterName, Real newHeight, Real time, Real damage);
@@ -412,6 +418,9 @@ public:
   void doPlayerRelatesPlayer(const AsciiString &sourcePlayerName, Int relationship, const AsciiString &targetPlayerName);	// 0x003BB713
 protected:
   void doTeamGarrisonSpecificBuilding(const AsciiString &teamName, const AsciiString &buildingName, Bool instant);
+  void doUnitGarrisonSpecificBuilding(Parameter *unitParameter, const AsciiString &buildingName, Bool instant);
+  void doSellBuildingOnFoundation(Parameter *foundationParameter);
+  void doBuildBuildingOnFoundation(const AsciiString &buildingName, Parameter *foundationParameter);
 protected:
   void putUnitInContain(Object *unit, ContainModuleInterface *contain, Bool flag);
 public:

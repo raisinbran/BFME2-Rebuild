@@ -400,6 +400,17 @@ Bool WorkerAIUpdate::gainOneBox(Int remainingStock)
 }
 
 // FUNCTION: BFME2 0x004A9E3E size=123 name=?rva004A9E3E@Rva004A9E3E@@QAEXPBUAudioEventRTS@@H@Z evidence=?:placeholder tier=A
+void WorkerAIUpdate::startBuildingSound(const OpaqueRefElement4 *sounds, Int constructionSiteID)
+{
+	const OpaqueRefElement4 &sound = sounds[1];
+	if (sound.referent != 0)
+	{
+		finishBuildingSound();
+		AudioEventRTS event(sound, 0);
+		event.setObjectID((ObjectID)constructionSiteID);
+		m_buildingSoundHandle = TheAudio->addAudioEvent(&event);
+	}
+}
 
 // FUNCTION: BFME2 0x004A9ED5 size=218 name=?createMachines@WorkerAIUpdate@@AAEXXZ evidence=N:ledger tier=A
 void WorkerAIUpdate::createMachines()
@@ -457,7 +468,7 @@ void WorkerAIUpdate::xfer(Xfer *xfer)
 			*xfer == m_dockPoints[task][point].m_position;
 		}
 	}
-	xfer->XferRawBytes(&m_unk0x49C, 4);
+	xfer->XferRawBytes(&m_buildSubTask, 4);
 	*xfer == *m_supplyMachine;
 	XferObjectID(xfer, &m_unk0x4A4);
 	*xfer == m_playerHarvestPosition;
@@ -491,7 +502,7 @@ WorkerAIUpdate::WorkerAIUpdate(Thing *thing, const ModuleData *moduleData) :
 		}
 	}
 	m_currentTask = DOZER_TASK_INVALID;
-	m_unk0x49C = 0;
+	m_buildSubTask = 0;
 	m_supplyMachine = 0;
 	m_unk0x4A4 = (ObjectID)0;
 	m_playerHarvestPosition.zero();
@@ -750,6 +761,18 @@ Object *WorkerAIUpdate::findGoodBuildOrRepairPositionAndTarget(Object *me, Objec
 }
 
 // FUNCTION: BFME2 0x004AAD69 size=72 name=?rva004AAD69@Rva004AAD69@@QAEXXZ evidence=?:placeholder tier=A
+void WorkerAIUpdate::vslot0()
+{
+	State *state = m_workerMachine->getCurrentState();
+	StateID stateID = state ? state->getID() : 999999;
+	if (stateID == 1)
+	{
+		AIUpdateInterface *ai = m_object->getAI();
+		if (ai)
+			ai->aiIdle(CMD_FROM_AI);
+		m_workerMachine->setState(0);
+	}
+}
 
 // FUNCTION: BFME2 0x004AADB1 size=671 name=?newTask@WorkerAIUpdate@@UAEXW4DozerTask@@PAVObject@@@Z evidence=N:ledger tier=A
 void WorkerAIUpdate::newTask(DozerTask task, Object *target)

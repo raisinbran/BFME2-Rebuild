@@ -10,12 +10,16 @@
 #include "Common/AsciiString.h"
 #include "WWLib/RefCountClass.h"
 #include "WWLib/HashableClass.h"
+#include "WWMath/Vector3i.h"
+#include "WW3D2/ShareBufferClass.h"
 
 class MeshClass;
 class Vector3;
 class RenderObjClass;
 class HashTableClass;
 class W3DShadowGeometry;
+class W3DVolumetricShadow;
+struct W3DVolumetricShadowRenderTask;
 
 enum
 {
@@ -50,11 +54,13 @@ public:
 	void buildPolygonNeighbors(void);
 
 protected:
+	Vector3 *buildPolygonNormal(long polyIndex, Vector3 *normal) const;
 	Bool allocateNeighbors(Int numPolys);
 	void deleteNeighbors(void);
+	void GetPolygonIndex(long polyIndex, Short *indexList) const;
 	PolyNeighbor *GetPolyNeighbor(Int polyIndex);
 
-	MeshClass *m_mesh;
+	ShareBufferClass<TriIndex> *m_mesh;
 	Int m_meshRobjIndex;
 	const Vector3 *m_verts;
 	Int m_meshIndex;
@@ -105,6 +111,17 @@ public:
 private:
 	HashTableClass *GeomPtrTable;
 	HashTableClass *MissingGeomTable;
+};
+
+class W3DVolumetricShadowManager
+{
+public:
+	void reset(void);
+
+private:
+	W3DVolumetricShadow *m_shadowList;
+	W3DVolumetricShadowRenderTask *m_dynamicShadowVolumesToRender;
+	W3DShadowGeometryManager *m_geometryManager;
 };
 
 #endif

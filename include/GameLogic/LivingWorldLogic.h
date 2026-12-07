@@ -10,6 +10,7 @@
 class LivingWorldArmy;
 class LivingWorldPlayer;
 class LivingWorldRegion;
+class LivingWorldBuilding;
 class LivingWorldRegionManager;
 class LivingWorldDelayedEventModule;
 class RegionAwardDispute;
@@ -52,7 +53,7 @@ public:
 	void updateBattleMarkers();
 	void requestEndGame(int arg);
 	void hideEndGame();
-	LivingWorldRegion *getRegionByID(int id);
+	LivingWorldBuilding *getBuildingByID(int id);
 	LivingWorldArmy *findPlayerArmy(int id);
 	LivingWorldArmy *findCityArmy(int id);
 	LivingWorldArmy *findArmy(int id);
@@ -112,3 +113,5 @@ private:
 #pragma pack(pop)
 
 typedef char LivingWorldLogicSizeCheck[sizeof(LivingWorldLogic) == 0x17C ? 1 : -1];
+
+extern LivingWorldLogic *TheLivingWorldLogic;

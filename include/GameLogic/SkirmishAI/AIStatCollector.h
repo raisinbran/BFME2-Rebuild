@@ -25,7 +25,9 @@ class AIStatCollector : public Rva002A8F24Record
 {
 public:
 	void DoXfer(Xfer *xfer, Xfer::Version *version);
+	void Register(Object *object);
 	void Register(Object *object, Int flags);
+	void UnRegister(Object *object);
 	void registerMatching(Object *object, Int mask);
 	void unRegisterMatching(Object *object, Int mask);
 	void addInfoReceiver(AIStatReceiver *receiver);

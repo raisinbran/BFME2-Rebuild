@@ -9,6 +9,7 @@
 #include "Common/Coord2D.h"
 #include "Common/Region2D.h"
 #include "Common/IRegion2D.h"
+#include "Common/Matrix4D.h"
 
 static const Real kMathPi = 3.14159265358979323846f;
 // FUNCTION: BFME2 0x000034FA size=42 name=?areApproxEqual@@YA_NMMM@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit
@@ -137,25 +138,146 @@ Coord2D &Coord2D::SetZero()
 	return *this;
 }
 // FUNCTION: BFME2 0x00003C42 size=27 name=??DCoord3D@@QBEMABUCoord3DBase@@@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit
+float Coord3D::operator*(const Coord3DBase &that) const
+{
+	return x * that.x + y * that.y + z * that.z;
+}
 // FUNCTION: BFME2 0x00003C70 size=97 name=?CrossProduct@Coord3D@@QAEAAV1@ABUCoord3DBase@@0@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit
 // FUNCTION: BFME2 0x00003D04 size=55 name=?Add@Coord3D@@QAEAAV1@ABUCoord3DBase@@0@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit
+Coord3D &Coord3D::Add(const Coord3DBase &a, const Coord3DBase &b)
+{
+	x = a.x + b.x;
+	y = a.y + b.y;
+	z = a.z + b.z;
+	return *this;
+}
 // FUNCTION: BFME2 0x00003D3B size=55 name=?Sub@Coord3D@@QAEAAV1@ABUCoord3DBase@@0@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit
+Coord3D &Coord3D::Sub(const Coord3DBase &a, const Coord3DBase &b)
+{
+	x = a.x - b.x;
+	y = a.y - b.y;
+	z = a.z - b.z;
+	return *this;
+}
 // FUNCTION: BFME2 0x00003D72 size=51 name=?Scale@Coord3D@@QAEAAV1@M@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit
+Coord3D &Coord3D::Scale(float s)
+{
+	x *= s;
+	y *= s;
+	z *= s;
+	return *this;
+}
 // FUNCTION: BFME2 0x00003DA5 size=55 name=?Scale@Coord3D@@QAEAAV1@ABUCoord3DBase@@M@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit
+Coord3D &Coord3D::Scale(const Coord3DBase &a, float s)
+{
+	x = a.x * s;
+	y = a.y * s;
+	z = a.z * s;
+	return *this;
+}
 // FUNCTION: BFME2 0x00003DDC size=40 name=?Negate@Coord3D@@QAEAAV1@XZ evidence=N:ledger tier=B hypothesis:mm1-gap-unit
+Coord3D &Coord3D::Negate()
+{
+	x = -x;
+	y = -y;
+	z = -z;
+	return *this;
+}
 // FUNCTION: BFME2 0x00003E04 size=40 name=?Add2D@Coord3D@@QAEAAV1@ABUCoord3DBase@@0@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit
+Coord3D &Coord3D::Add2D(const Coord3DBase &a, const Coord3DBase &b)
+{
+	x = a.x + b.x;
+	y = a.y + b.y;
+	return *this;
+}
 // FUNCTION: BFME2 0x00003E2C size=40 name=?Sub2D@Coord3D@@QAEAAV1@ABUCoord3DBase@@0@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit
+Coord3D &Coord3D::Sub2D(const Coord3DBase &a, const Coord3DBase &b)
+{
+	x = a.x - b.x;
+	y = a.y - b.y;
+	return *this;
+}
 // FUNCTION: BFME2 0x00003E54 size=39 name=?Scale2D@Coord3D@@QAEAAV1@ABUCoord3DBase@@M@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit
+Coord3D &Coord3D::Scale2D(const Coord3DBase &a, float s)
+{
+	x = a.x * s;
+	y = a.y * s;
+	return *this;
+}
 // FUNCTION: BFME2 0x00003E7B size=46 name=?Add@Coord3D@@QAEAAV1@ABVCoord2D@@ABUCoord3DBase@@@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit
+Coord3D &Coord3D::Add(const Coord2D &a, const Coord3DBase &b)
+{
+	x = a.x + b.x;
+	y = a.y + b.y;
+	z = b.z;
+	return *this;
+}
 // FUNCTION: BFME2 0x00003EA9 size=46 name=?Add@Coord3D@@QAEAAV1@ABUCoord3DBase@@ABVCoord2D@@@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit
+Coord3D &Coord3D::Add(const Coord3DBase &a, const Coord2D &b)
+{
+	x = a.x + b.x;
+	y = a.y + b.y;
+	z = a.z;
+	return *this;
+}
 // FUNCTION: BFME2 0x00003ED7 size=53 name=?Sub@Coord3D@@QAEAAV1@ABVCoord2D@@ABUCoord3DBase@@@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit
+Coord3D &Coord3D::Sub(const Coord2D &a, const Coord3DBase &b)
+{
+	x = a.x - b.x;
+	y = a.y - b.y;
+	z = -b.z;
+	return *this;
+}
 // FUNCTION: BFME2 0x00003F0C size=46 name=?Sub@Coord3D@@QAEAAV1@ABUCoord3DBase@@ABVCoord2D@@@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit
+Coord3D &Coord3D::Sub(const Coord3DBase &a, const Coord2D &b)
+{
+	x = a.x - b.x;
+	y = a.y - b.y;
+	z = a.z;
+	return *this;
+}
 // FUNCTION: BFME2 0x00003F54 size=28 name=?SetXAxis@Coord3D@@QAEAAV1@XZ evidence=N:ledger tier=B hypothesis:mm1-gap-unit
+Coord3D &Coord3D::SetXAxis()
+{
+	x = 1.0f;
+	y = 0.0f;
+	z = 0.0f;
+	return *this;
+}
 // FUNCTION: BFME2 0x00003F70 size=28 name=?SetYAxis@Coord3D@@QAEAAV1@XZ evidence=N:ledger tier=B hypothesis:mm1-gap-unit
+Coord3D &Coord3D::SetYAxis()
+{
+	x = 0.0f;
+	y = 1.0f;
+	z = 0.0f;
+	return *this;
+}
 // FUNCTION: BFME2 0x00003F8C size=28 name=?SetZAxis@Coord3D@@QAEAAV1@XZ evidence=N:ledger tier=B hypothesis:mm1-gap-unit
+Coord3D &Coord3D::SetZAxis()
+{
+	x = 0.0f;
+	y = 0.0f;
+	z = 1.0f;
+	return *this;
+}
 // FUNCTION: BFME2 0x00003FA8 size=25 name=?SetMinVect@Coord3D@@QAEAAV1@XZ evidence=N:ledger tier=B hypothesis:mm1-gap-unit
+Coord3D &Coord3D::SetMinVect()
+{
+	x = y = z = -FLT_MAX;
+	return *this;
+}
 // FUNCTION: BFME2 0x00003FC1 size=25 name=?SetMaxVect@Coord3D@@QAEAAV1@XZ evidence=N:ledger tier=B hypothesis:mm1-gap-unit
+Coord3D &Coord3D::SetMaxVect()
+{
+	x = y = z = FLT_MAX;
+	return *this;
+}
 // FUNCTION: BFME2 0x00003FDA size=20 name=?SetZero@Coord3D@@QAEAAV1@XZ evidence=N:ledger tier=B hypothesis:mm1-gap-unit
+Coord3D &Coord3D::SetZero()
+{
+	x = y = z = 0.0f;
+	return *this;
+}
 // FUNCTION: BFME2 0x00003FEE size=46 name=??G@YA?AVCoord3D@@V0@@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit
 Coord3D operator-(Coord3D v)
 {
@@ -166,6 +288,27 @@ Coord3D operator-(Coord3D v)
 	return result;
 }
 // FUNCTION: BFME2 0x0000401C size=93 name=?SetIdentity@Matrix4D@@QAEAAV1@XZ evidence=N:ledger tier=B hypothesis:mm1-gap-unit
+Matrix4D &Matrix4D::SetIdentity()
+{
+	m[0][0] = 1.0f;
+	m[0][1] = 0.0f;
+	m[0][2] = 0.0f;
+	m[0][3] = 0.0f;
+	m[1][0] = 0.0f;
+	m[1][1] = 1.0f;
+	m[1][2] = 0.0f;
+	m[1][3] = 0.0f;
+	m[2][0] = 0.0f;
+	m[2][1] = 0.0f;
+	m[2][2] = 1.0f;
+	m[2][3] = 0.0f;
+	m[3][0] = 0.0f;
+	m[3][1] = 0.0f;
+	m[3][2] = 0.0f;
+	m[3][3] = 1.0f;
+	return *this;
+}
+
 // FUNCTION: BFME2 0x000041DE size=111 name=?Transpose@Matrix4D@@QAEAAV1@XZ evidence=N:ledger tier=B hypothesis:mm1-gap-unit
 // FUNCTION: BFME2 0x0000424D size=188 name=?Determinant@Matrix4D@@QBEMXZ evidence=N:ledger tier=B hypothesis:mm1-gap-unit
 // FUNCTION: BFME2 0x00004309 size=246 name=??YMatrix4D@@QAEAAV0@ABV0@@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit

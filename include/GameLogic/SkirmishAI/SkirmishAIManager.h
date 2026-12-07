@@ -23,6 +23,9 @@ struct Rva002A8B59Data
 {
     unsigned char m_unk0x00[0x7C];
     float m_targetChance[1];    // +0x7C, indexed by the target's +0x2C value
+    unsigned char m_unk0x80[0x24];
+    float m_firstPhaseSeconds;  // +0xA4 SkirmishAI::updatePhase leaves phase 0 once this many seconds have passed
+    float m_secondPhaseSeconds; // +0xA8 phase 1 lasts this long after the first phase
 };
 
 // The map still spells this class Rva002A8AB1Record.
@@ -48,6 +51,8 @@ struct Rva002A8F24Record
     {
         unsigned char m_unk0x00[0x14];
         int m_moneyForScore;
+
+        void withdrawSavedAmount(unsigned int amount);
     };
 
     AIPlayerObjectList *m_objectList;
@@ -71,6 +76,7 @@ public:
 
     void UnRegister(Object *object);
     void rva002A9365(Object *object);
+    void findPreSpawnedObjects();
     Rva002A8F24Record *rva002A8F24(Player *player);
     Rva002A8AB1Record *rva002A8AB1(Player *player);
     SkirmishAI *rva002A8AE4(Player *player);
@@ -84,7 +90,9 @@ public:
     unsigned char m_unk0x858[0x8];
     // Player::setPlayerType also creates AI for non-computer skirmish players when set.
     bool m_forceSkirmishPlayerAI;
-    unsigned char m_unk0x861[0x13];
+    unsigned char m_unk0x861[0xF];
+    // AITactic::updateTeamInfos re-records a team's position once it has moved farther than this.
+    float m_tacticTeamMoveDistance;
     // AITactic::isTeamIdle counts a team idle once its record has waited this many seconds of logic frames.
     float m_tacticTeamIdleSeconds;
     unsigned char m_unk0x878[0x90];
@@ -92,7 +100,9 @@ public:
     _STL::vector<AIGameTeam *> m_gameTeams;
     // Side name key to the unit each side's AI uses as its dozer.
     _STL::map<Int, AsciiString> m_dozerAssignments;
-    unsigned char m_unk0x92C[0x14];
+    unsigned char m_unk0x92C[0x8];
+    // Objects of the linked-to-flag kind; UnRegister drops them again.
+    _STL::vector<ObjectID> m_flagObjectIDs;
     // Created by the manager and used by GateOpenAndCloseBehavior.
     GateOpenBehaviorList *m_gateList;
 

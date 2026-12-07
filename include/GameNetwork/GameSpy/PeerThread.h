@@ -40,6 +40,8 @@ public:
 
 	enum PeerRequestType
 	{
+		PEERREQUEST_MESSAGEPLAYER = 2,
+		PEERREQUEST_MESSAGEPUBLIC = 3,
 		PEERREQUEST_JOINGROUPROOM = 4,
 		PEERREQUEST_LEAVEGROUPROOM = 5,
 		PEERREQUEST_UNKNOWN6 = 6,
@@ -73,6 +75,10 @@ public:
 		{
 			Bool isStagingRoom;
 		} UTM;
+		struct
+		{
+			Bool isAction;
+		} message;
 		unsigned char m_unionBytes[0xD4];
 	};
 };
@@ -362,6 +368,7 @@ public:
 	void roomJoined(Bool joined);										// 0x00388951 (Zero Hour's name for the setter of the byte at +0x484)
 	void setQMGroupRoom(Int groupID);									// 0x0038895E (+0x488)
 	void sawEndOfEnumPlayers();											// 0x0038896B (sets the byte at +0x48C)
+	void sawMatchbot(_STL::string nick) { m_sawMatchbot = true; m_matchbotName = nick; }
 	QMStatus getQMStatus();												// 0x00388973 (+0x294)
 	_STL::string getQMBotName() { return m_matchbotName; }
 	void markAsDisconnected() { m_isConnecting = m_isConnected = false; }

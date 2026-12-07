@@ -21,6 +21,7 @@
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
 #include "Common/NameKeyGenerator.h"
+void restoreAudioFocus();	// resets the audio volumes of the three volume groups
 void setFPMode();	// 0x00040EA9: resets the floating point control word
 
 // The window transitions handler singleton (retail VA 0x00DFDC14).
@@ -145,6 +146,12 @@ void GameWindowTransitionsHandler::lock()
 
 
 // FUNCTION: BFME2 0x001DBBC8 size=67 name=?unlock@Rva001DBAA4@@QAEXXZ evidence=?:placeholder tier=A
+void GameWindowTransitionsHandler::unlock()
+{
+	ScopedWin32Lock guard((LPCRITICAL_SECTION)m_criticalSectionStorage);
+	if (--m_lockCount <= 0)
+		restoreAudioFocus();
+}
 
 // FUNCTION: BFME2 0x001DBC2D size=52 name=?setTemplateName@BuildListInfo@@QAEXVAsciiString@@@Z evidence=N:ledger tier=A
 
@@ -591,6 +598,41 @@ void GameWindowTransitionsHandler::finishTransitions()
 // FUNCTION: BFME2 0x001DC66F size=112 name=?parseWindowTransitions@INI@@SAXPAV1@@Z evidence=N:ledger tier=A
 
 // FUNCTION: BFME2 0x001DC6E4 size=225 name=??1GameWindowTransitionsHandler@@UAE@XZ evidence=N:ledger tier=A
+GameWindowTransitionsHandler::~GameWindowTransitionsHandler()
+{
+	if (m_currentGroup)
+	{
+		m_currentGroup->retire();
+		m_currentGroup = NULL;
+	}
+	if (m_pendingGroup)
+	{
+		m_pendingGroup->retire();
+		m_pendingGroup = NULL;
+	}
+	if (m_drawGroup)
+	{
+		m_drawGroup->retire();
+		m_drawGroup = NULL;
+	}
+	if (m_secondaryDrawGroup)
+	{
+		m_secondaryDrawGroup->retire();
+		m_secondaryDrawGroup = NULL;
+	}
+	if (m_lockInitialized)
+	{
+		DeleteCriticalSection((LPCRITICAL_SECTION)m_criticalSectionStorage);
+		m_lockInitialized = false;
+	}
+	_STL::list<TransitionGroup *>::iterator it = m_transitionGroupList.begin();
+	while (it != m_transitionGroupList.end())
+	{
+		TransitionGroup *g = *it;
+		delete g;
+		it = m_transitionGroupList.erase(it);
+	}
+}
 
 // FUNCTION: BFME2 0x001DC7E1 size=780 name=?load@GameWindowTransitionsHandler@@QAEXXZ evidence=N:ledger tier=A
 

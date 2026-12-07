@@ -5,7 +5,21 @@
 #ifndef BFME2_ASSETMANAGER_H
 #define BFME2_ASSETMANAGER_H
 
+class AssetRegistry
+{
+public:
+	bool Render_Obj_Exists_Impl(const char *name);
+	void Begin(unsigned int flags);
+	void Enable(int flag);
+	void Disable(int flag);
+};
+
+extern AssetRegistry *TheQ1Receiver;
+
 bool Render_Obj_Exists(const char *name);
+void bfmeBeginResourceEnumeration(unsigned int flags);
+void bfmeSetReceiverFlag(int flag);
+void bfmeClearReceiverFlag(int flag);
 void Add_Prototype(void *factory);
 
 #endif

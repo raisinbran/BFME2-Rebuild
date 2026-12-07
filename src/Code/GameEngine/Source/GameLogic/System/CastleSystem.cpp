@@ -15,6 +15,7 @@
 #include "Common/Xfer.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
+#include "Common/CRCDebug.h"
 #include "GameClient/Eva.h"
 #include "GameLogic/Module/CastleBehavior.h"
 #include "GameLogic/ObjectTypes.h"
@@ -36,6 +37,26 @@
 #include "GameLogic/SidesList.h"
 #include "GameLogic/SkirmishAI/SkirmishAIManager.h"
 #include "GameLogic/SkirmishAI/SkirmishAI.h"
+
+// Retail releases every container buffer through the game's own deallocator, an
+// out-of-line function the compiler cannot see through, so ~CastleBehavior frees
+// each buffer inline.
+void __cdecl Rva00030830GameFree(ObjectID *);
+void __cdecl Rva00030830GameFree(PolygonTrigger **);
+
+namespace _STL
+{
+template <> _Vector_base<ObjectID, allocator<ObjectID> >::~_Vector_base()
+{
+	if (_M_start)
+		Rva00030830GameFree(_M_start);
+}
+template <> _Vector_base<PolygonTrigger *, allocator<PolygonTrigger *> >::~_Vector_base()
+{
+	if (_M_start)
+		Rva00030830GameFree(_M_start);
+}
+}
 
 extern KindOfMaskType KINDOFMASK_NONE;
 extern const StaticNameKey TheKey_objectBaseName;
@@ -309,6 +330,22 @@ void CastleBehavior::rva00395F0B(Object *object)
 }
 
 // FUNCTION: BFME2 0x00395F57 size=176 name=?canUnpack@Rva00395F57@@QAE_N_N@Z evidence=?:placeholder
+Bool CastleBehavior::canUnpack(Bool checkTimer)
+{
+	Object *castle = getObject();
+	if (TheGameLogic->m_unk0x1B4 > 0 && theLogicRandomLogFile)
+	{
+		theLogicRandomLogFile->addLine("CAMP: Frame %d: Castle %s(%d) %s ::canUnpack() -- m_needInstantBuild=%d, m_currentState=%d, checkTimer=%d, m_timer=%g",
+			TheGameLogic->getFrame(), castle->getTemplate()->getName().str(), castle->getID(),
+			castle->getControllingPlayer()->m_playerName.str(), m_3C, m_castleState, checkTimer, m_40);
+	}
+	if (m_3C)
+		return false;
+	Bool unpackable = m_castleState == 0;
+	if (unpackable && checkTimer && m_40 > 0.0f)
+		return false;
+	return unpackable;
+}
 
 // FUNCTION: BFME2 0x00396023 size=154 name=?rva00796023@@YAHPAVObject@@PAX@Z evidence=?:placeholder
 
@@ -760,8 +797,34 @@ void CastleMemberBehavior::onBodyDamageStateChange(const DamageInfo *, BodyDamag
 // FUNCTION: BFME2 0x00397E50 size=92 name=?rva00397E50@Rva00397E50@@QAEXXZ evidence=?:placeholder
 
 // FUNCTION: BFME2 0x00397EAC size=153 name=?isPlayerAllowedToCapture@Rva00397EAC@@QAE_NPAVPlayer@@H@Z evidence=?:placeholder
+Bool CastleBehavior::isPlayerAllowedToCapture(Player *player, Int castleType)
+{
+	Object *castle = getObject();
+	Bool alreadyMyCastle = player == castle->getControllingPlayer();
+	Bool playerAllowedToCapture = hasCastleForPlayerSide(player, castleType);
+	if (theLogicRandomLogFile)
+	{
+		theLogicRandomLogFile->addLine("CAMP: Frame %d: Castle %s(%d) ::isPlayerAllowedToCapture() called by %s -- alreadyMyCastle=%d, playerAllowedToCapture=%d",
+			TheGameLogic->getFrame(), castle->getTemplate()->getName().str(), castle->getID(),
+			castle->getControllingPlayer()->m_playerName.str(), alreadyMyCastle, playerAllowedToCapture);
+	}
+	return alreadyMyCastle ? false : playerAllowedToCapture;
+}
 
 // FUNCTION: BFME2 0x00397F45 size=166 name=?isPlayerAllowedToPackOrUnpack@Rva00397F45@@QAE_NPAVPlayer@@H@Z evidence=?:placeholder
+Bool CastleBehavior::isPlayerAllowedToPackOrUnpack(Player *player, Int castleType)
+{
+	Object *castle = getObject();
+	Bool alreadyMyCastle = player == castle->getControllingPlayer();
+	Bool playerAllowedToCapture = hasCastleForPlayerSide(player, castleType);
+	if (TheGameLogic->m_unk0x1B4 > 0 && theLogicRandomLogFile)
+	{
+		theLogicRandomLogFile->addLine("CAMP: Frame %d: Castle %s(%d) ::isPlayerAllowedToPackOrUnpack() called by %s -- alreadyMyCastle=%d, playerAllowedToCapture=%d",
+			TheGameLogic->getFrame(), castle->getTemplate()->getName().str(), castle->getID(),
+			castle->getControllingPlayer()->m_playerName.str(), alreadyMyCastle, playerAllowedToCapture);
+	}
+	return alreadyMyCastle ? true : playerAllowedToCapture;
+}
 
 // FUNCTION: BFME2 0x00397FEB size=212 name=?rva00397FEB@@YAPAXPAXI0H@Z evidence=?:placeholder
 
@@ -860,6 +923,10 @@ NameKeyType CastleBehavior::getModuleNameKey() const
 }
 
 // FUNCTION: BFME2 0x0039857D size=225 name=??1CastleBehavior@@UAE@XZ evidence=N:ledger
+CastleBehavior::~CastleBehavior()
+{
+	clearPackedList();
+}
 
 // FUNCTION: BFME2 0x0039865E size=145 name=?rva0039865E@CastleBehavior@@QAEXPAVPolygonTrigger@@@Z evidence=?:placeholder
 
