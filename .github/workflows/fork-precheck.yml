@@ -1,4 +1,4 @@
-name: New recovery candidates wave 5: definition order and emitted destructor
+name: "New recovery candidates wave 5: definition order and emitted destructor"
 on:
   push:
     branches:
