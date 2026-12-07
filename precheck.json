@@ -1,0 +1,62 @@
+{
+  "base": "be918c2705f679f09941cab7628daeb6c3a24334",
+  "head": "5811b7f3dc58ef1c1fa9cb169d339e52b704f31c",
+  "backend": "host",
+  "changed": [
+    "include/WW3D2/DX8Caps.h",
+    "src/unk/O00137510.cpp"
+  ],
+  "affected": [
+    "src/Code/GameEngineDevice/Source/W3DDevice/GameClient/W3DSnow.cpp",
+    "src/Code/Libraries/Source/WWVegas/WW3D2/dx8caps.cpp",
+    "src/Code/Libraries/Source/WWVegas/WW3D2/dx8indexbuffer.cpp",
+    "src/Code/Libraries/Source/WWVegas/WW3D2/dx8renderer.cpp",
+    "src/Code/Libraries/Source/WWVegas/WW3D2/dx8vertexbuffer.cpp",
+    "src/Code/Libraries/Source/WWVegas/WW3D2/dxwrapper.cpp",
+    "src/Code/Libraries/Source/WWVegas/WW3D2/meshmatdesc.cpp",
+    "src/Code/Libraries/Source/WWVegas/WW3D2/sortingrenderer.cpp",
+    "src/Code/Libraries/Source/WWVegas/WW3D2/statistics.cpp",
+    "src/Code/Libraries/Source/WWVegas/WW3D2/texturefilter.cpp",
+    "src/Code/Libraries/Source/WWVegas/WW3D2/vertmaterial.cpp",
+    "src/unk/O0010713A.cpp",
+    "src/unk/O0012D2D0.cpp",
+    "src/unk/O00137510.cpp"
+  ],
+  "counts": {
+    "gained": 1,
+    "lost_credit": 0,
+    "lost_proof": 0,
+    "lost_verified": 0,
+    "new_compiler_errors": 0,
+    "new_source_gates": 0
+  },
+  "rules": [],
+  "hints": [],
+  "functions": [
+    {
+      "tu": "src/unk/O00137510.cpp",
+      "rva": "0x137510",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/unk/O00137510.cpp",
+      "rva": "0x137520",
+      "name": "?Is_Fog_Allowed@DX8Caps@@QBE_NXZ",
+      "before": "MISSING",
+      "after": "MATCH",
+      "label": "PASS (gained)"
+    },
+    {
+      "tu": "src/unk/O00137510.cpp",
+      "rva": "0x137530",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    }
+  ],
+  "errors": {}
+}

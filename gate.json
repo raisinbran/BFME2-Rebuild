@@ -1,0 +1,56 @@
+{
+  "base_tree": "da24376e7be5b83e1382bbe0df9889fa83f349f4",
+  "gates": [
+    {
+      "findings": [],
+      "id": "G1",
+      "label": "Paths",
+      "status": "pass"
+    },
+    {
+      "findings": [],
+      "id": "G2",
+      "label": "Generated annotations",
+      "status": "pass"
+    },
+    {
+      "findings": [],
+      "id": "G3",
+      "label": "Forbidden constructs",
+      "status": "pass"
+    },
+    {
+      "findings": [],
+      "id": "G4",
+      "label": "Stand-in types",
+      "status": "pass"
+    },
+    {
+      "findings": [],
+      "id": "G5",
+      "label": "Comments",
+      "status": "pass"
+    },
+    {
+      "findings": [],
+      "id": "G6",
+      "label": "One item",
+      "status": "pass"
+    },
+    {
+      "findings": [],
+      "id": "G7",
+      "label": "One definition",
+      "status": "pass"
+    },
+    {
+      "findings": [],
+      "id": "G8",
+      "label": "Address names",
+      "status": "pass"
+    }
+  ],
+  "head_tree": "5d43faedfda7d540e58da0946605e6b3397ff16f",
+  "policy_sha256": "ce720ee2b442d3c0faea60d8a4e77f404989bbfe2093db391a021c4b1fe5e347",
+  "status": "pass"
+}
