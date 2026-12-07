@@ -1,8 +1,8 @@
-name: "Recovery wave 10: typed data factories and identity methods"
+name: "Recovery wave 12: grouped-header typed candidates"
 on:
   push:
     branches:
-      - cloud-precheck/typed-factory-name-wave10-20261207
+      - cloud-precheck/grouped-header-wave12-20261207
 permissions: {}
 jobs:
   plan:
@@ -33,7 +33,7 @@ jobs:
           python3 - <<'PY'
           import collections, json, os, pathlib, re, struct, subprocess
           from pathlib import Path
-          old={0x000A6120,0x00420B55,0x00547A77,0x004BD8A2,0x00187660,0x004E9353,0x006BD470,0x000D004C,0x00252E0B,0x00041D97,0x001F5B79,0x00252D2A,0x006E0020,0x00483C1A,0x0049AC5F}
+          old={0x000A6120,0x00420B55,0x00547A77,0x004BD8A2,0x00187660,0x004E9353,0x006BD470,0x000D004C,0x00252E0B,0x00041D97,0x001F5B79,0x00252D2A,0x006E0020,0x00483C1A,0x0049AC5F,0x00109D3A}
           pages=json.loads(subprocess.check_output(["gh","api","--paginate","--slurp","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True))
           prs=[p for page in pages for p in page]
           claims="\n".join(p["title"]+"\n"+(p.get("body") or "") for p in prs)
@@ -53,10 +53,24 @@ jobs:
           for s in sources.values():
               for m in re.finditer(r"\b([A-Za-z_]\w*)::(friend_newModuleData|GetSnapshotName|getModuleNameKey)\s*\([^;{}]*\)\s*(?:const\s*)?\{",s):
                   defs.add((m[1],m[2]))
+          # Index the actual definition, including classes grouped into another header.
+          # Store only the lexically delimited class body, never a forward declaration.
           headers=collections.defaultdict(list)
           for p in Path("include").rglob("*.h"):
-              if "Draft" not in p.parts:
-                  headers[p.stem].append(p)
+              if "Draft" in p.parts:
+                  continue
+              original=p.read_text(errors="replace")
+              clean=re.sub(r'/\*[\s\S]*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', "", original)
+              for match in re.finditer(r"\b(?:class|struct)\s+([A-Za-z_]\w*)\s*(?::[^;{}]+)?\{",clean):
+                  name=match[1]
+                  level=1
+                  end=match.end()
+                  while end<len(clean) and level:
+                      ch=clean[end]
+                      level+=(ch=="{")-(ch=="}")
+                      end+=1
+                  if level==0:
+                      headers[name].append((p,clean[match.end():end-1]))
           image=Path("baseline/game.dat").read_bytes()
           u16=lambda n:struct.unpack_from("<H",image,n)[0]
           u32=lambda n:struct.unpack_from("<I",image,n)[0]
@@ -121,17 +135,17 @@ jobs:
               if not match:
                   continue
               method,cls,sig=match.groups()
-              if rva in old or rva in addresses or rva+ib in addresses or path in paths or (cls,method) in defs or re.search(r"\b"+re.escape(cls)+r"\b",claims):
+              if path in {"src/unk/O0049A67C.cpp","src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Shadow/W3DProjectedShadow.cpp"} or rva in old or rva in addresses or rva+ib in addresses or path in paths or (cls,method) in defs or re.search(r"\b"+re.escape(cls)+r"\b",claims):
                   rejects["claimed, defined, or tested"]+=1
                   continue
               if len(headers[cls])!=1:
                   rejects["header identity unavailable"]+=1
                   continue
-              hp=headers[cls][0]
+              hp,clean=headers[cls][0]
               h=hp.read_text(errors="replace")
-              clean=re.sub(r"/\*[\s\S]*?\*/|//[^\n]*","",h)
-              if not re.search(r"\b(?:class|struct)\s+"+re.escape(cls)+r"\s*(?::[^;{]+)?\{",clean):
-                  rejects["class declaration unavailable"]+=1
+              # This wave investigates only the grouped-header identities that the
+              # previous filename-based scan could not resolve.
+              if hp.stem==cls:
                   continue
               kind=""
               if method=="friend_newModuleData":
