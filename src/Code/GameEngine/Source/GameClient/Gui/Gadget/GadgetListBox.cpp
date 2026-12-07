@@ -95,7 +95,7 @@ void GameWindow::playComboBoxClickSound()
 {
 	if (this != 0)
 	{
-		GadgetListBoxData *list = (GadgetListBoxData *)winGetUserData();
+		GadgetListBoxData *list = getListboxData(this);
 		if (list != 0 && list->m_audioFeedback)
 		{
 			AudioEventRTS event(TheAudio->getMiscAudio()->m_comboBoxClick, 2);
@@ -113,7 +113,7 @@ static Int getListboxEntryBasedOnCoord(GameWindow *listbox, Int x, Int y, Int &r
 	Int winx, winy, i;
 	Int pos;
 	WinInstanceData *instData = listbox->winGetInstanceData();
-	GadgetListBoxData *list = (GadgetListBoxData *)listbox->winGetUserData();
+	GadgetListBoxData *list = getListboxData(listbox);
 
 	listbox->winGetScreenPosition(&winx, &winy);
 
@@ -480,19 +480,19 @@ void Rva003248F5Show(GameWindow *window, bool show)
 {
 	if (window == 0)
 		return;
-	GameWindow *part = GadgetComboBoxGetEditBox(window);
+	GameWindow *part = GadgetListBoxGetSlider(window);
+	if (part != 0)
+	{
+		if (part->winIsHidden() != show)
+			part->winHide(show);
+	}
+	part = GadgetListBoxGetUpButton(window);
 	if (part != 0)
 	{
 		if (part->winIsHidden() != show)
 			part->winHide(show);
 	}
 	part = GadgetListBoxGetDownButton(window);
-	if (part != 0)
-	{
-		if (part->winIsHidden() != show)
-			part->winHide(show);
-	}
-	part = GadgetListBoxGetSlider(window);
 	if (part != 0)
 	{
 		if (part->winIsHidden() != show)
@@ -889,6 +889,30 @@ int GadgetListBoxAddEntryText(GameWindow *listbox, UnicodeString text, int color
 }
 
 // FUNCTION: BFME2 0x00326CF0 size=249 name=?Rva00326CF0AddLines@@YAHPAVGameWindow@@VUnicodeString@@HHH_N@Z evidence=?:placeholder tier=A
+int GadgetListBoxAddLines(GameWindow *listbox, UnicodeString text, Int color, Int row, Int column, bool overwrite)
+{
+	Int length = text.getLength();
+	UnicodeString line;
+	Int lineCount = 0;
+
+	for (Int i = 0; i <= length; i++)
+	{
+		unsigned short ch = (i < length) ? text.getCharAt(i) : 0;
+		if (ch == '\n' || ch == 0)
+		{
+			if (line.isEmpty())
+				line.concat(' ');
+			GadgetListBoxAddEntryText(listbox, line, color, row++, column, overwrite);
+			lineCount++;
+			line.clear();
+		}
+		else
+		{
+			line.concat(ch);
+		}
+	}
+	return lineCount;
+}
 
 // FUNCTION: BFME2 0x00326DE9 size=56 name=?Rva00326DE9Disable@@YAXPAVGameWindow@@@Z evidence=?:placeholder tier=A
 void GadgetListBoxRemoveMultiSelect(GameWindow *listbox)

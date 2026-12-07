@@ -32,6 +32,7 @@
 #include "WW3D2/ShaderClass.h"
 #include "WW3D2/TextureAsset.h"
 #include "WW3D2/VertexMaterialClass.h"
+#include "WW3D2/WW3D.h"
 #include "WW3D2/ww3dformat.h"
 
 // Registry value names of the saved render device (Zero Hour's dx8wrapper.h; retail's literals at 0x00BCFD78..0x00BCFDE8).
@@ -131,6 +132,7 @@ class DXWrapper
 	static void Draw_Sorting_IB_VB(unsigned primitive_type, unsigned start_index, unsigned polygon_count, unsigned min_vertex_index, unsigned vertex_count);	// 0x0011D710
 	static void Get_Render_Target_Resolution(int &set_w, int &set_h, int &set_bits, bool &set_windowed);	// 0x00121860
 	static void Draw(unsigned primitive_type, unsigned start_index, unsigned polygon_count, unsigned min_vertex_index, unsigned vertex_count, bool wait_for_back_buffer = false);	// 0x001203C0
+	static void Compute_Caps(WW3DFormat display_format);	// 0x001207B0
 
 public:
 	static bool Init(void *hwnd, bool lite = false);										// 0x00125620
@@ -182,6 +184,7 @@ public:
 
 	static void Set_DX8_Light(int index, D3DLIGHT9 *light);									// 0x0011C470
 	static void Set_DX8_Render_State(unsigned long state, unsigned value);					// 0x0006615F
+	static void Set_DX8_Render_State_Inline(unsigned long state, unsigned value);			// Set_DX8_Render_State expanded in place (the fade filter set function)
 	static void Set_DX8_Texture_Stage_State(unsigned stage, unsigned long state, unsigned value);	// 0x000661DD
 	static void Set_DX8_Texture(unsigned int stage, IDirect3DBaseTexture9 *texture);		// 0x00075412
 	static void Set_Texture(unsigned int stage, IDirect3DBaseTexture9 *texture);
@@ -443,12 +446,14 @@ protected:
 	friend void bfmeSetProjectionDepthBias(float bias);
 	friend void bfmeStepTDB(void);
 	friend class WW3D;
+	friend class W3DGlowOutlineMaterialPassClass;
 	friend class Render2DClass;
 	friend bool SaveRenderDeviceRegistrySettings(const char *sub_key, int device, int width, int height, int depth, bool windowed, int texture_depth);
 
 	friend class TextureFilterClass;
 	friend class TextureAsset::Impl;
 	friend class ScreenCrossFadeFilter;		// reset clears texture stage 0 through Set_Texture in place
+	friend class W3DShaderManager;			// endRenderToTexture sets six sampler states in place
 	friend class DX8IndexBufferClass;
 	friend class DX8VertexBufferClass;
 	friend class SortingRendererClass;
@@ -577,6 +582,22 @@ __forceinline void DXWrapper::Set_Material_Inline(const VertexMaterialClass *mat
 	if (render_state.material) render_state.material->Release_Ref();
 	render_state.material = const_cast<VertexMaterialClass *>(material);
 	render_state_changed |= MATERIAL_CHANGED;
+}
+
+// evidence: the fade filter set function expands Set_DX8_Render_State in place for the depth function and depth write states.
+__forceinline void DXWrapper::Set_DX8_Render_State_Inline(unsigned long state, unsigned value)
+{
+	if (RenderStates[state] == value) return;
+
+	if (WW3D::Is_Snapshot_Activated()) {
+		StringClass value_name(0, true);
+		Get_DX8_Render_State_Value_Name(value_name, state, value);
+	}
+
+	RenderStates[state] = value;
+	D3DDevice->SetRenderState((D3DRENDERSTATETYPE)state, value);
+	number_of_DX8_calls++;
+	render_state_changes++;
 }
 
 __forceinline void DXWrapper::Set_Shader_Inline(const ShaderClass &shader)
@@ -721,5 +742,20 @@ WWINLINE unsigned int DXWrapper::Convert_Color(const Vector4 &color)
 {
 	return Convert_Color(reinterpret_cast<const Vector3 &>(color), color[3]);
 }
+
+// Two views of one slot, for callers that hand engine storage to a signature written for a sibling type.
+// The D3DX matrix routines take D3DXMATRIX (a D3DMATRIX) while the render state keeps Matrix4x4: both are sixteen floats in row order.
+union Matrix4x4D3DView
+{
+	Matrix4x4 *engine;
+	D3DMATRIX *d3d;
+};
+
+// Load-vertex-shader helpers fill a DWORD handle; a Direct3D 9 shader is a pointer held in the same four bytes.
+union VertexShaderSlot
+{
+	IDirect3DVertexShader9 *shader;
+	unsigned handle;
+};
 
 #endif

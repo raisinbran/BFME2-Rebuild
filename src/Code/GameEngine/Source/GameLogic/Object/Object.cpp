@@ -317,6 +317,13 @@ Bool Object::isCurWeaponLocked() const
 }
 
 // FUNCTION: BFME2 0x0028AF76 size=16 name=?rva0028AF76@Object@@QBEHXZ evidence=?:placeholder tier=A
+Int Object::getFiringTrackerLastFrame() const
+{
+	Int frame = 0;
+	if (m_firingTracker)
+		frame = m_firingTracker->m_unk0x44;
+	return frame;
+}
 
 // FUNCTION: BFME2 0x0028AF86 size=17 name=?getLastVictimID@Object@@QBEHXZ evidence=N:ledger tier=A
 Int Object::getLastVictimID() const
@@ -325,6 +332,12 @@ Int Object::getLastVictimID() const
 }
 
 // FUNCTION: BFME2 0x0028AF97 size=18 name=?rva0028AF97@Object@@QAEHXZ evidence=?:placeholder tier=A
+Int Object::takeFiringTrackerUnk0x38()
+{
+	if (m_firingTracker)
+		return m_firingTracker->takeUnk0x38();
+	return 0;
+}
 
 // FUNCTION: BFME2 0x0028AFA9 size=18 name=?getControllingPlayer@Object@@QBEPAVPlayer@@XZ evidence=N:ledger tier=A
 Player *Object::getControllingPlayer() const
@@ -528,6 +541,13 @@ Bool Object::rva0028B35B(const Object *other) const
 }
 
 // FUNCTION: BFME2 0x0028B38D size=25 name=?rva0028B38D@Object@@QBEHXZ evidence=?:placeholder tier=A
+Int Object::queryAISlot90() const
+{
+	AIUpdateInterface *ai = m_ai;
+	if (ai)
+		return ai->vslot090();
+	return 0;
+}
 
 // FUNCTION: BFME2 0x0028B3A6 size=49 name=?rva0028B3A6@Object@@QBE_NXZ evidence=?:placeholder tier=A
 Bool Object::rva0028B3A6() const
@@ -1153,6 +1173,19 @@ BloodthirstyUpdateInterface *Object::rva0028C1A9() const
 }
 
 // FUNCTION: BFME2 0x0028C1CC size=67 name=?rva0028C1CC@Object@@QBE_NXZ evidence=?:placeholder tier=A
+Bool Object::rva0028C1CC() const
+{
+	const Weapon *weapon = getCurrentWeapon();
+	if (weapon)
+	{
+		if (weapon->computeStatus(NULL) != READY_TO_FIRE)
+			return true;
+		UnsignedInt lastFrame = getFiringTrackerLastFrame();
+		if (lastFrame > 2 && lastFrame + BfmeLogicFramesPerSecond * 2 > TheGameLogic->getFrame())
+			return true;
+	}
+	return false;
+}
 
 // FUNCTION: BFME2 0x0028C20F size=61 name=?rva0028C20F@Object@@QAEXH@Z evidence=?:placeholder tier=A
 
@@ -1660,6 +1693,24 @@ Bool Object::hasUpgradeMask(Int maskIndex) const
 // FUNCTION: BFME2 0x0028DA67 size=82 name=?rva0028DA67@Object@@QAEXXZ evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x0028DAB9 size=86 name=?rva0028DAB9@Object@@QAEXXZ evidence=?:placeholder tier=A
+void Object::rva0028DAB9()
+{
+	if (m_480)
+	{
+		Player *player = getControllingPlayer();
+		if (testStatus(OBJECT_STATUS_TEMPORARILY_DEFECTED))
+		{
+			Team *originalTeam = TheTeamFactory->findTeam(m_originalTeamName);
+			if (originalTeam)
+				player = originalTeam->getControllingPlayer();
+		}
+		if (player)
+		{
+			player->removeCommandPoints(this);
+			m_480 = false;
+		}
+	}
+}
 
 // FUNCTION: BFME2 0x0028DB0F size=45 name=?rva0028DB0F@Object@@QBE_N_N@Z evidence=?:placeholder tier=A
 Bool Object::isImmuneToShockwave(Bool checkShip) const
@@ -1974,6 +2025,14 @@ void Object::rva0028EC68(int index, void *p, int delay)
 }
 
 // FUNCTION: BFME2 0x0028EC88 size=32 name=?rva0028EC88@Object@@QAEXH@Z evidence=?:placeholder tier=A
+void Object::clearEmotionFlag(Int index)
+{
+	Object *obj = this;
+	while (obj->m_containedBy)
+		obj = obj->m_containedBy;
+	if (obj->m_emotionTracker)
+		obj->m_emotionTracker->clearFlag(index);
+}
 
 // FUNCTION: BFME2 0x0028ECA8 size=51 name=?forceEmotion@Object@@QAEXHMH@Z evidence=N:ledger tier=A
 void Object::forceEmotion(Int index, Real value, Int flag)
@@ -2096,6 +2155,10 @@ template void BitFlags<104>::xferCRCBytes(Xfer *xfer);
 template void BitFlags<104>::xfer(Xfer *xfer);
 
 // FUNCTION: BFME2 0x0028F8A3 size=16 name=?rva0028F8A3@Object@@QBEMPBV1@@Z evidence=?:placeholder tier=A
+Real Object::GetRelativeAngle(const Object *other) const
+{
+	return GetRelativeAngle(other->getPosition());
+}
 
 // FUNCTION: BFME2 0x0028F8B3 size=27 name=?Rva0028F8B3SetBit@@YAXPAII@Z evidence=?:placeholder tier=A
 
@@ -2252,6 +2315,11 @@ void Object::setBusyUntilFrame(Int frame)
 }
 
 // FUNCTION: BFME2 0x002900FA size=26 name=?rva002900FA@Object@@QAEXH@Z evidence=?:placeholder tier=A
+void Object::setNoCollisionsUntilFrame(Int frame)
+{
+	setStatus(OBJECT_STATUS_NO_COLLISIONS, true);
+	m_430 = frame;
+}
 
 // FUNCTION: BFME2 0x00290114 size=579 name=?setDisabledUntil@Object@@QAEXW4DisabledType@@I@Z evidence=N:ledger tier=A
 
@@ -2632,6 +2700,11 @@ void Object::fireCurrentWeapon(const Coord3D *pos)
 // FUNCTION: BFME2 0x00291C20 size=100 name=?restoreObjectToWorldInternal@Object@@QAEXXZ evidence=N:ledger tier=A
 
 // FUNCTION: BFME2 0x00291C84 size=23 name=?rva00291C84@Object@@QAEXPBVMatrix3D@@@Z evidence=?:placeholder tier=A
+void Object::restoreObjectToWorld(const Matrix3D *transform)
+{
+	restoreObjectToWorldInternal();
+	rva0028D412(transform);
+}
 
 // FUNCTION: BFME2 0x00291C9B size=17 name=?setDisabled@Object@@QAEXW4DisabledType@@@Z evidence=N:ledger tier=A
 void Object::setDisabled(DisabledType type)
@@ -3216,10 +3289,23 @@ void Object::kill(DamageType damageType, DeathType deathType)
 // FUNCTION: BFME2 0x0029894C size=14 name=?rva0029894C@Rva0029894C@@QAEXXZ evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x0029895A size=31 name=?rva0029895A@Object@@QAEXPAUBfmeCopyElementA@@@Z evidence=?:placeholder tier=A
+void Object::rva0029895A(const GeometryInfo *geometry)
+{
+	m_geometryInfo = *geometry;
+	rva0028AB75(false);
+}
 
 // FUNCTION: BFME2 0x00298979 size=308 name=?defect@Object@@QAEXPAV1@_N@Z evidence=N:ledger tier=A
 
 // FUNCTION: BFME2 0x00298AAD size=55 name=?rva00298AAD@Object@@QAEXPAVTeam@@@Z evidence=?:placeholder tier=A
+void Object::rva00298AAD(Team *team)
+{
+	if (team && !testStatus(OBJECT_STATUS_TEMPORARILY_DEFECTED) && team != m_team)
+	{
+		setStatus(OBJECT_STATUS_TEMPORARILY_DEFECTED, true);
+		setTemporaryTeam(team);
+	}
+}
 
 // FUNCTION: BFME2 0x00298AE4 size=295 name=?setTeam@Object@@QAEXPAVTeam@@@Z evidence=N:ledger tier=A
 void Object::setTeam(Team *team)
@@ -3339,6 +3425,23 @@ Real Object::ShroudGetOrientation() const
 // FUNCTION: BFME2 0x00299CE4 size=962 name=??1Object@@MAE@XZ evidence=N:ledger tier=A
 
 // FUNCTION: BFME2 0x0029A0A6 size=105 name=?restoreOriginalTeam@Object@@QAEXXZ evidence=N:ledger tier=A
+void Object::restoreOriginalTeam()
+{
+	if (m_team == NULL || m_originalTeamName.isEmpty())
+		return;
+
+	Team *originalTeam = TheTeamFactory->findTeam(m_originalTeamName);
+	if (originalTeam == NULL)
+		return;
+
+	if (m_team == originalTeam)
+		return;
+
+	setTeam(originalTeam);
+
+	if (getControllingPlayer() && getControllingPlayer()->getIsPlayerDeadByte())
+		kill(DAMAGE_UNRESISTABLE, DEATH_NORMAL);
+}
 
 // BitFlags<101>::getSingleBitFromName (0x0028C819) is emitted in this unit.
 template Int BitFlags<101>::getSingleBitFromName(const char *token);

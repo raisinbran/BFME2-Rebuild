@@ -55,9 +55,12 @@ public:
 	void RemoveExternHandler(const AsciiString &name);
 	void RemoveCustomRender(const AsciiString &name);
 	void RemoveRenderImage(const AsciiString &name);
+	const Image *FindRenderImage(const char *name, const char *group);	// 0x00223AC4
 	void RemoveTimer(const AsciiString &name);
 	void setMousePosition(int *point);
 	void enable();
+	void OnCommand(const char *command, int value);	// 0x00223D4C
+	void SetExtern(const char *name, int value);	// 0x00223DD7
 	int invoke(void *level, const char *name, int a, const char *text, void *b, void *c, void *d, void *e);
 	int invokeAndRefresh(void *level, const char *name, int a, const char *text, void *b, void *c, void *d, void *e);
 	int callAndRefresh(void *level, const char *name1, const char *name2, int a, const char *text, void *b, void *c, void *d, void *e);

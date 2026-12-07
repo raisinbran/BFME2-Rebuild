@@ -306,8 +306,27 @@ void Pathfinder::RemoveObjectFromPathfindMapKeepingGateFlags(Object *obj)
 }
 
 // FUNCTION: BFME2 0x002E71BF size=70 name=?AddBridge@Pathfinder@@QAEHH@Z evidence=N:ledger tier=A
+Int Pathfinder::AddBridge(Int bridge)
+{
+	for (Int i = LAYER_GROUND + 1; i <= LAYER_LAST; ++i)
+	{
+		if (!m_layers[i].isInUse())
+		{
+			if (m_layers[i].init(bridge, i))
+				return i;
+			break;
+		}
+	}
+	return LAYER_GROUND;
+}
 
 // FUNCTION: BFME2 0x002E7205 size=62 name=?SetBridgeStateRepaired@Pathfinder@@QAEXH_N@Z evidence=N:ledger tier=A
+void Pathfinder::SetBridgeStateRepaired(Int layer, Bool repaired)
+{
+	PathfindLayer *bridge = &m_layers[layer];
+	if (bridge->isInUse() && bridge->setDestroyed(!repaired))
+		m_zoneManager.markAllDirty();
+}
 
 // FUNCTION: BFME2 0x002E7261 size=53 name=?cellCallback@Rva002E7261Info@@QAEHPAVPathfindCell@@0HH@Z evidence=?:placeholder tier=A
 Int ZoneChangeStruct::cellCallback(PathfindCell *, PathfindCell *to, Int toX, Int toY)

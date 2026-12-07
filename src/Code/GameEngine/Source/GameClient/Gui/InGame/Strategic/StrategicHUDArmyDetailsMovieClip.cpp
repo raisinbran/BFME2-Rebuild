@@ -1,6 +1,7 @@
 // cl: /O1
 #include "GameClient/ArmyDetailsMovieClip.h"
 #include "GameClient/AptPlayer.h"
+#include "GameClient/GameText.h"
 
 int Rva005FB5E6AptCall(AptPlayer *, int, const char *, const char *, const char *);
 int Rva00527925Fire(AptPlayer *, int, const char *, const char *, const float *);
@@ -91,6 +92,14 @@ void StrategicHUD::ArmyDetailsMovieClip::Impl::HideCommandPoints()
 }
 
 // FUNCTION: BFME2 0x005F2A07 size=43 name=?UpdateIconSlotPositions@Impl@ArmyDetailsMovieClip@StrategicHUD@@QAEXXZ evidence=N:ledger tier=B hypothesis:K
+void StrategicHUD::ArmyDetailsMovieClip::Impl::UpdateIconSlotPositions()
+{
+	int count = m_iconSlots.size();
+	for (int i = 0; i < count; ++i)
+		m_iconSlots[i]->m_index = i;
+	if (m_scrollBar)
+		SetupScrollBar();
+}
 
 // FUNCTION: BFME2 0x005F2A32 size=8 name=?HideMemberName@Rva005F2A32@@QAEXXZ evidence=?:placeholder tier=B hypothesis:K
 
@@ -103,6 +112,28 @@ void StrategicHUD::ArmyDetailsMovieClip::Impl::HideCommandPoints()
 // FUNCTION: BFME2 0x005F2A52 size=208 name=?Rva005F2A52AptCall@@YAHPAVRva00222A8BTarget@@PAXPBD2PAHPAM4@Z evidence=?:placeholder tier=B hypothesis:K
 
 // FUNCTION: BFME2 0x005F2B76 size=324 name=?ShowMemberRank@Impl@ArmyDetailsMovieClip@StrategicHUD@@QAEXH@Z evidence=N:ledger tier=A
+void StrategicHUD::ArmyDetailsMovieClip::Impl::ShowMemberRank(int value)
+{
+	if (value != m_memberRank)
+	{
+		UnicodeString text;
+		if (value >= 0)
+		{
+			static AsciiString label("APT:RankLabel");
+			UnicodeString format = TheGameText->fetch(label);
+			text.format(format.str(), value);
+		}
+		AsciiString path;
+		path.format("APT:_level%u.%s_MemberRank", m_level, m_name.str());
+		g_bfmeAptWindowManager->bfmeSetText(path, text, false);
+		m_memberRank = value;
+	}
+	if (!m_memberRankShown)
+	{
+		Rva005FB5E6AptCall(g_bfmeAptWindowManager, m_level, m_name.str(), "SetMemberRankState", "_show");
+		m_memberRankShown = true;
+	}
+}
 
 // FUNCTION: BFME2 0x005F2CBA size=135 name=?ShowMemberRankProgress@Impl@ArmyDetailsMovieClip@StrategicHUD@@QAEXM@Z evidence=N:ledger tier=A
 void StrategicHUD::ArmyDetailsMovieClip::Impl::ShowMemberRankProgress(float progress)
@@ -120,6 +151,28 @@ void StrategicHUD::ArmyDetailsMovieClip::Impl::ShowMemberRankProgress(float prog
 }
 
 // FUNCTION: BFME2 0x005F2D41 size=324 name=?ShowCommandPoints@Impl@ArmyDetailsMovieClip@StrategicHUD@@QAEXH@Z evidence=N:ledger tier=A
+void StrategicHUD::ArmyDetailsMovieClip::Impl::ShowCommandPoints(int value)
+{
+	if (value != m_commandPoints)
+	{
+		UnicodeString text;
+		if (value >= 0)
+		{
+			static AsciiString label("STRATEGICHUD:CommandPointsLabel");
+			UnicodeString format = TheGameText->fetch(label);
+			text.format(format.str(), value);
+		}
+		AsciiString path;
+		path.format("APT:_level%u.%s_CommandPoints", m_level, m_name.str());
+		g_bfmeAptWindowManager->bfmeSetText(path, text, false);
+		m_commandPoints = value;
+	}
+	if (!m_commandPointsShown)
+	{
+		Rva005FB5E6AptCall(g_bfmeAptWindowManager, m_level, m_name.str(), "SetCommandPointsState", "_show");
+		m_commandPointsShown = true;
+	}
+}
 
 // FUNCTION: BFME2 0x005F2E85 size=188 name=?rva005F2E85@Impl@ArmyDetailsMovieClip@StrategicHUD@@QAEXXZ evidence=?:placeholder tier=A
 
@@ -130,6 +183,21 @@ void StrategicHUD::ArmyDetailsMovieClip::Impl::ShowMemberRankProgress(float prog
 // FUNCTION: BFME2 0x005F2F5C size=8 name=?rva005F2F5C@Rva005F2A32@@QAEXH@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x005F2FEF size=191 name=?ShowMemberName@Impl@ArmyDetailsMovieClip@StrategicHUD@@QAEXABVUnicodeString@@@Z evidence=N:ledger tier=A
+void StrategicHUD::ArmyDetailsMovieClip::Impl::ShowMemberName(const UnicodeString &name)
+{
+	if (!m_memberNameShown)
+	{
+		Rva005FB5E6AptCall(g_bfmeAptWindowManager, m_level, m_name.str(), "SetMemberNameState", "_show");
+		m_memberNameShown = true;
+	}
+	if (name.compare(m_memberName) != 0)
+	{
+		AsciiString path;
+		path.format("APT:_level%u.%s_MemberName", m_level, m_name.str());
+		g_bfmeAptWindowManager->bfmeSetText(path, name, false);
+		m_memberName = name;
+	}
+}
 
 // FUNCTION: BFME2 0x005F30AE size=452 name=?Update@Impl@ArmyDetailsMovieClip@StrategicHUD@@QAEXXZ evidence=N:ledger tier=A
 

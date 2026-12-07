@@ -7,6 +7,7 @@
 #define BFME2_EXPERIENCELEVELSTORE_H
 
 #include "Common/GameType.h"
+#include <vector>
 #include "Common/AsciiString.h"
 
 class ExperienceTracker;
@@ -20,6 +21,9 @@ struct ExperienceLevelHandle
 {
 	ExperienceLevelList *m_list;
 	ExperienceLevelNode *m_node;
+
+	ExperienceLevelHandle() {}
+	ExperienceLevelHandle(const ExperienceLevelHandle &other) : m_list(other.m_list), m_node(other.m_node) {}
 };
 
 class ExperienceLevelStore
@@ -33,6 +37,7 @@ public:
 	// The final override of the level with this key, or NULL.
 	const ExperienceLevel *FindFinalLevelByKey(NameKeyType levelKey);	// 0x0028951F
 	// Whether the tracker has not yet earned the experience its current level requires.
+	Bool IsValid(ExperienceLevelHandle handle) const;	// 0x0028891F
 	Int GetLevelRank(ExperienceLevelHandle handle) const;
 	Int GetRequiredExperience(ExperienceLevelHandle handle) const;
 	Int GetExperienceAwardForLevel(ExperienceLevelHandle handle) const;
@@ -41,6 +46,10 @@ public:
 	Int ExperienceShortfall(const ExperienceTracker *tracker, Int level, Int *outValue) const;
 	// Experience left before the tracker reaches its next level; reports that level's value through outValue when given.
 	Int ExperienceUntilNextLevel(const ExperienceTracker *tracker, Int *outValue);
+
+	char m_unk00[0x14];
+	std::vector<ExperienceScalarTable *> m_scalarTables;				// 0x14
+	ExperienceScalarTable *m_defaultScalarTable;						// 0x20
 };
 
 extern ExperienceLevelStore *TheExperienceLevelStore;

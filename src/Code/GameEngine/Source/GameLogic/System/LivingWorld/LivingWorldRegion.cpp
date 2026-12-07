@@ -34,6 +34,20 @@ void XferLivingWorldRegionID(Xfer *xfer, int *regionID);
 Xfer *Rva003F2C0CXfer(Xfer *xfer, _STL::vector<Coord2D> *detourPoints);
 extern const FieldParse Rva003F3F03Table[];
 
+// Retail releases the detour-point buffer through the game's own deallocator, an
+// out-of-line function the compiler cannot see through, so the destructor keeps
+// one unwind state per member and frees inline.
+void __cdecl GameFreeBlock(Coord2D *block);
+
+namespace _STL
+{
+template <> _Vector_base<Coord2D, allocator<Coord2D> >::~_Vector_base()
+{
+	if (_M_start)
+		GameFreeBlock(_M_start);
+}
+}
+
 // FUNCTION: BFME2 0x003EFCD1 size=102 name=?xfer@RegionBonusInfo@@MAEXPAVXfer@@@Z evidence=N:ledger tier=B hypothesis:mm1-held-object-same-path
 void RegionBonusInfo::xfer(Xfer *xfer)
 {
@@ -327,6 +341,30 @@ Bool LivingWorldRegion::rva003F07CE()
 	return rva003F0588() ? true : false;
 }
 // FUNCTION: BFME2 0x003F07E5 size=85 name=?CanBuildBuilding@LivingWorldRegion@@QAE_NPAVCreateAHeroData@@PAH@Z evidence=S:strong (caller-this+position+layout) tier=B hypothesis:mm1-held-object-same-path
+Bool LivingWorldRegion::CanBuildBuilding(LivingWorldBuildPlot *plot, Int *reason)
+{
+	if (plot->m_region != this)
+	{
+		if (reason)
+			*reason = 5;
+		return false;
+	}
+	if (m_builtThisTurn)
+	{
+		if (reason)
+			*reason = 3;
+		return false;
+	}
+	if (plot->m_building)
+	{
+		if (reason)
+			*reason = 4;
+		return false;
+	}
+	if (reason)
+		*reason = 0;
+	return true;
+}
 // FUNCTION: BFME2 0x003F083A size=82 name=?rva003F083A@LivingWorldRegion@@QAEPAVCreateAHeroData@@PAX@Z evidence=P:provisional (wb-file) tier=B hypothesis:mm1-held-object-same-path
 LivingWorldBuildPlot *LivingWorldRegion::findBuildPlotByBuildingID(Int buildingID)
 {
@@ -599,9 +637,7 @@ LivingWorldRegionConnection::LivingWorldRegionConnection()
 }
 
 // FUNCTION: BFME2 0x003F2517 size=69 name=??1LivingWorldRegionConnection@@UAE@XZ evidence=N:ledger
-LivingWorldRegionConnection::~LivingWorldRegionConnection()
-{
-}
+// The destructor is implicit: retail stores no vtable pointer before the member teardown.
 
 // FUNCTION: BFME2 0x003F255C size=26 name=?rva003F255C@Rva003F255C@@QAEXPBVModuleData@@@Z evidence=?:placeholder
 
@@ -728,3 +764,16 @@ void LivingWorldRegion::rva003F3F03(INI *ini)
 }
 
 // FUNCTION: BFME2 0x003F3F27 size=85 name=?rva003F3F27@LivingWorldRegion@@QAEXXZ evidence=P:provisional (wb-file) tier=B hypothesis:mm1-held-object-same-path
+void LivingWorldRegion::rva003F3F27()
+{
+	rva003F20B0();
+	rva003F1AFF(-1);
+	rva003EFDF5(true);
+	rva003F2106();
+	m_activePlot = NULL;
+	m_builtThisTurn = false;
+	m_activeConnections = m_data.m_connections;
+	rva003F3B4F();
+	m_unk0x134 = 0;
+	m_unk0x138 = 0;
+}

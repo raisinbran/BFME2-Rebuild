@@ -36,6 +36,7 @@ class CastleBehavior : public FoundationAIUpdate, public CreateModuleInterface
 {
 public:
 	CastleBehavior(Thing *thing, const ModuleData *moduleData);
+	virtual ~CastleBehavior();
 	static Module *friend_newModuleInstance(Thing *thing, const ModuleData *moduleData);
 
 	// CreateModuleInterface at +0x30 (table 0x0081A680).
@@ -66,6 +67,7 @@ public:
 	Int apply(Int (__cdecl *check)(Object *, Int), Int argument);
 	void rva00398E4A(DamageInfo *damageInfo);
 	static NameKeyType rva0003955DA();
+	void rva00397357(const UpgradeTemplate *upgrade);	// Hands the upgrade on to the castle (CastleUpgrade::upgradeImplementation)
 	static Module *rva000395708(Object *object);	// The object's CastleMemberBehavior module
 	Bool rva003962E7(Int key, Int);			// Does the packed-object map hold any key other than this one
 	void rva003993F2(Bool flag);				// Builds and registers the side's build list structures
@@ -87,6 +89,9 @@ public:
 	// Unpacking: the state is 4 once the castle stands. The template's price is withdrawn and remembered
 	// at +0x4C.
 	Bool isUnpacked() const;
+	Bool canUnpack(Bool checkTimer);
+	Bool isPlayerAllowedToCapture(Player *player, Int castleType);
+	Bool isPlayerAllowedToPackOrUnpack(Player *player, Int castleType);
 	Bool canPlayerUnpackTemplate(Player *player, const ThingTemplate *tmpl);
 	Int chargeUnpackCost(const ThingTemplate *tmpl);
 	Real getUnpackReadyPercent() const;		// How far the unpack delay has run while packed

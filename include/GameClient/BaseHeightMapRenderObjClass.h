@@ -16,8 +16,10 @@
 #include "Common/Snapshot.h"
 #include "WW3D2/RenderObjClass.h"
 #include "WW3D2/DX8CleanupHook.h"
+#include "WWMath/Vector3.h"
 
 class W3DTerrainLogic;
+class GeometryInfo;
 class DataChunkOutput;
 class WorldHeightMap;
 class W3DShroud;
@@ -27,6 +29,17 @@ class W3DPropBuffer;
 class RefRenderObjListIterator;
 class Vector3;
 enum Scorches;
+
+#define MAX_SCORCH_MARKS 500
+
+struct ScorchMark
+{
+	Vector3 location;
+	Real radius;
+	Scorches scorchType;
+	Bool rendered;
+	UnsignedInt reserved;
+};
 
 class BaseHeightMapRenderObjClass : public RenderObjClass, public DX8_CleanupHook, public Snapshot
 {
@@ -64,7 +77,9 @@ public:
 
 	void addScorch(Vector3 location, Real radius, Scorches type);	// 0x00067EA3
 	Bool isClearLineOfSight(const Coord3D &start, const Coord3D &end) const;
+	Real EstimateMaxHeightAlongLine(const Coord3D &start, const Coord3D &end) const;
 	void writeEnvironmentData(DataChunkOutput *chunk);
+	Int getStaticDiffuse(Int x, Int y, Bool flag = true);
 	Bool showAsVisibleCliff(Int x, Int y) const;
 	Bool showAsVisibleImpassable(Int x, Int y) const;
 	Bool isCliffCell(Real x, Real y);
@@ -81,6 +96,7 @@ public:
 	void removeTerrainBibDrawable(DrawableID id);
 	void removeAllTerrainBibs();
 	void removeTerrainBibHighlighting();
+	void removeTreesAndPropsForConstruction(const Coord3D *pos, const GeometryInfo &geom, Real angle);
 	void addProp(Int id, Coord3D location, Real angle, Real scale, const AsciiString &modelName, Bool flag);
 
 	WorldHeightMap *getMap() const { return m_map; }
@@ -93,7 +109,12 @@ protected:
 	virtual void xfer(Xfer *xfer);
 
 public:
-	UnsignedByte m_unk0xCC[0x36D0];
+	UnsignedByte m_unk0xCC[0x18];
+	ScorchMark m_scorches[MAX_SCORCH_MARKS - 1];	// the last ring slot continues in m_lastScorchData
+	UnsignedByte m_lastScorchData[0x18];
+	Int m_numScorches;
+	Int m_scorchesInBuffer;
+	Int m_scorchRingHead;
 	Real m_curImpassableSlope;
 	UnsignedByte m_unk0x37A0[0x20];
 	WorldHeightMap *m_map;

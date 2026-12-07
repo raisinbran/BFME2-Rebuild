@@ -17,6 +17,7 @@
 #include "GameClient/GameWindowTransitionsHandler.h"
 #include "GameClient/AptCampaignReview.h"
 #include "GameClient/AptTimeLine.h"
+#include "Common/Rva0051C05CDwordField.h"
 extern int g_00DD16C4;
 void Rva0051BF47Run(void);
 extern LivingWorldLogic *TheLivingWorldLogic;
@@ -92,8 +93,16 @@ void AptScoreScreen::objectiveChecked(int index, char *result, bool skip)
 }
 
 // FUNCTION: BFME2 0x0051C04A size=18 name=??MRva0051C04AElement@@QBE_NABU0@@Z evidence=N:ledger tier=A
+bool ScoreSortElement::operator<(const ScoreSortElement &other) const
+{
+	return m_key < other.m_key;
+}
 
 // FUNCTION: BFME2 0x0051C05C size=7 name=?get@Rva0051C05CDwordField@@QBEHXZ evidence=?:placeholder tier=A
+int Rva0051C05CDwordField::get() const
+{
+	return m_value;
+}
 
 // FUNCTION: BFME2 0x0051C139 size=69 name=?rva0051C139@Rva0051CBC6@@QAEHXZ evidence=?:placeholder tier=A
 int AptScoreScreen::rva0051C139()

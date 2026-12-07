@@ -12,6 +12,7 @@
 #include "Common/GameType.h"
 #include "GameLogic/Module/TransportContain.h"
 #include "GameLogic/Module/HordeContainInterface.h"
+#include "Common/Coord2D.h"
 #include "Common/Coord3D.h"
 #include "GameLogic/Module/HordeMeleeBase.h"
 #include "GameLogic/Module/HordeContainModuleData.h"
@@ -69,10 +70,13 @@ struct HordeBannerCarrier
 struct HordeFormationSlot
 {
 	Int m_rank;							// +0x00
-	UnsignedByte m_unk0x04[0x14];
+	UnsignedByte m_unk0x04[8];
+	Coord2D m_rotatingOffset;
+	UnsignedByte m_unk0x14[4];
 	Int m_unk0x18;						// +0x18
 };
 typedef char HordeFormationSlot_size[(sizeof(HordeFormationSlot) == 0x1C) ? 1 : -1];
+typedef char HordeFormationSlot_rotatingOffset[(offsetof(HordeFormationSlot, m_rotatingOffset) == 0xC) ? 1 : -1];
 
 class HordeMeleeSwarm;
 
@@ -91,6 +95,8 @@ public:
 		return DisabledMaskType(DisabledMaskType::kInit, DISABLED_HELD);
 	}
 
+	Coord2D rotate(Coord2D point);
+	Coord2D rva0046A5B1(Int slot);
 	void rva0046D738();	// 0x0046D738 (non-virtual)
 	void rva00469F3A(Object *unit);	// non-virtual; adjusts the unit's model condition flags (not written yet)
 	void rva0046AA85();	// non-virtual; hands every rider to rva00469F3A
@@ -255,7 +261,7 @@ public:
 	virtual void rva0046A78F(const Matrix3D *);	// 109 0x0046A78F
 	virtual void rva0046A712(const Coord3D *);	// 110 0x0046A712
 	virtual void hordeSlot111();	// 111 0x0046ECDE
-	virtual void hordeSlot112();	// 112 0x005CB9FA
+	virtual Bool hordeSlot112(Real angle);	// 112 0x005CB9FA
 	virtual Bool rva0046D80B();	// 113 0x0046D80B
 	virtual Bool rva0046A6C1();	// 114 0x0046A6C1
 	virtual Bool rva0046A677();	// 115 0x0046A677

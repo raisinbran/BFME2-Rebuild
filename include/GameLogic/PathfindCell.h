@@ -59,12 +59,14 @@ public:
 	UnsignedInt m_open : 1;							// +0x2C bit 3
 	UnsignedInt m_closed : 1;						// +0x2C bit 4
 	UnsignedInt m_unkBits5 : 27;					// +0x2C bits 5..31
-	UnsignedByte m_unk0x30[4];						// +0x30
+	PathfindCell *m_cell;							// +0x30 the cell using this block (ReleaseClosedList hands it to ReleaseInfo)
 	PathfindCellInfo *m_nextFree;					// +0x34
 	PathfindCellInfo **m_listHead;					// +0x38 (the list head slot that links this block)
 
 	static PathfindCellInfo *s_freeList;			// the pool's free list head
 
+	PathfindCellInfo();
+	void LinkInto(PathfindCellInfo **head);
 	void Unlink();
 	void ReleaseInto(PathfindCellInfo **head);
 };
@@ -97,6 +99,8 @@ public:
 	Bool getFlag22() const { return m_flag22; }
 	Bool getFlag23() const { return m_flag23; }
 	ObjectID getObstacleID() const { return m_info ? m_info->m_obstacleID : INVALID_ID; }
+	Int get() const;								// whether the cell is on the open list (Zero Hour's getOpen)
+	Int rva002E6B06();								// whether the cell is on the closed list (Zero Hour's getClosed)
 	Bool IsObstaclePresent(ObjectID objID) const;			// 0x002E6C23 (Zero Hour's isObstaclePresent)
 	Bool SetType_Dirty(Int type);
 	Bool setLayer(Int layer);
@@ -117,6 +121,8 @@ public:
 	void SetOpen(Bool open);
 	void RemoveFromClosedList();
 	void ReleaseInfo();										// 0x0052DE5B
+	void PutOnClosedList(PathfindCellInfo **head);
+	static Int ReleaseClosedList(PathfindCellInfo *list);
 	void DoXfer(Xfer *xfer);								// 0x0052D84C
 	Int CalcCostToHierGoal(PathfindCell *goal);			// 0x0052DC3F (Zero Hour's costToHierGoal)
 	void SetParentCell(PathfindCell *parent);				// the parent's info becomes the info's path parent

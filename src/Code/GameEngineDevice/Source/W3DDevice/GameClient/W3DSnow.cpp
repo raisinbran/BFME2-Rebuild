@@ -14,6 +14,8 @@
 #include "WW3D2/DX8Caps.h"
 #include "WW3D2/TextureAsset.h"
 #include "GameClient/WeatherSetting.h"
+#include "GameLogic/GlobalWeatherSystem.h"
+#include "WWMath/Vector3.h"
 #include <d3d9.h>
 
 #define SNOW_BUFFER_SIZE 4096
@@ -53,14 +55,86 @@ void W3DSnowManager::ReleaseResources()
 }
 
 // FUNCTION: BFME2 0x0009322D size=180 name=?target_0009322D@W3DSnowManager@@AAEXXZ evidence=N:ledger tier=B hypothesis:K
+void W3DSnowManager::target_0009322D()
+{
+	const WeatherSetting *weather = TheWeatherSetting;
+	if (!weather->m_lightningEnabled)
+		return;
+
+	if (m_unk0x50)
+	{
+		m_unk0x54--;
+		if (m_unk0x54 <= 0)
+		{
+			m_unk0x54 = 0;
+			m_unk0x50 = false;
+		}
+	}
+	else
+	{
+		Real roll = WWMath::Random_Float();
+		weather = TheWeatherSetting;
+		if (weather->m_lightningChance > roll)
+		{
+			m_unk0x50 = true;
+			weather = TheWeatherSetting;
+			m_unk0x54 = (Int)((WWMath::Random_Float() * 0.5f + 0.7f) * weather->m_lightningDuration + 0.5f);
+		}
+	}
+}
 
 // FUNCTION: BFME2 0x000932E1 size=104 name=?rva000932E1@W3DSnowManager@@QAEMXZ evidence=?:placeholder tier=B hypothesis:K
+Real W3DSnowManager::rva000932E1()
+{
+	Real result = 1.0f;
+	const WeatherSetting *weather = TheWeatherSetting;
+	if (weather->m_lightningEnabled && m_unk0x50)
+	{
+		weather = TheWeatherSetting;
+		result = weather->m_lightningFactor.getValue();
+	}
+	return result;
+}
 
 // FUNCTION: BFME2 0x00093349 size=100 name=?rva00093349@W3DSnowManager@@QAEXXZ evidence=?:placeholder tier=B hypothesis:K
+void W3DSnowManager::rva00093349()
+{
+	m_unk0xAC = 1;
+	m_unk0x41 = true;
+	const WeatherSetting *weather = TheWeatherSetting;
+	m_unk0x58 = weather->m_spellDuration;
+	weather = TheWeatherSetting;
+	m_unk0x5C[0] = weather->m_rampControl.x;
+	weather = TheWeatherSetting;
+	m_unk0x5C[1] = weather->m_rampControl.y;
+}
 
 // FUNCTION: BFME2 0x000933AD size=170 name=?Fast_Sin@WWMath@@SAMM@Z evidence=N:ledger tier=B hypothesis:K
 
 // FUNCTION: BFME2 0x00093457 size=176 name=?rva00093457@W3DSnowManager@@QAEXXZ evidence=?:placeholder tier=B hypothesis:K
+void W3DSnowManager::rva00093457()
+{
+	m_unk0x58 = 0;
+	m_unk0xAC = 0;
+	m_unk0xA8 = TheGlobalWeatherSystem->getCurrentWeather();
+	const WeatherSetting *snowing = TheWeatherSetting;
+	if (!snowing->m_isSnowing)
+	{
+		m_unk0x18[9] = m_unk0x5C[2];
+		m_unk0x41 = false;
+		m_unk0x14 = m_unk0x5C[3];
+	}
+	else
+	{
+		const WeatherSetting *spacing = TheWeatherSetting;
+		m_unk0x18[9] = spacing->m_snowSpacing;
+		const WeatherSetting *speed = TheWeatherSetting;
+		m_unk0x14 = speed->m_snowSpeed;
+		const WeatherSetting *weather = TheWeatherSetting;
+		m_unk0x48 = weather->m_snowXYSpeed.x;
+		m_unk0x4C = weather->m_snowXYSpeed.y;
+	}
+}
 
 // FUNCTION: BFME2 0x00093507 size=957 name=?renderSubBox@W3DSnowManager@@QAEXAAVRenderInfoClass@@HHHH@Z evidence=N:ledger tier=B hypothesis:K
 
