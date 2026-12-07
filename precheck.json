@@ -1,0 +1,104 @@
+{
+  "base": "774740dccf0efc35d3ea4d01bc6cc85f56e4a01e",
+  "head": "dd5c6e994116bcb89e0814621f6c12e1062e041c",
+  "backend": "host",
+  "changed": [
+    "src/Code/GameEngine/Source/GameLogic/Object/Behavior/BridgeScaffoldBehavior.cpp"
+  ],
+  "affected": [
+    "src/Code/GameEngine/Source/GameLogic/Object/Behavior/BridgeScaffoldBehavior.cpp"
+  ],
+  "counts": {
+    "gained": 0,
+    "lost_credit": 0,
+    "lost_proof": 0,
+    "lost_verified": 0,
+    "new_compiler_errors": 0,
+    "new_source_gates": 0
+  },
+  "rules": [
+    "emitted-row",
+    "unexpected-code"
+  ],
+  "hints": [
+    "src/Code/GameEngine/Source/GameLogic/Object/Behavior/BridgeScaffoldBehavior.cpp at 0x458402 `??1BridgeScaffoldBehavior@@UAE@XZ`: emitted function UNVERIFIED_RELOCATION (expected row mismatch vs retail).",
+    "src/Code/GameEngine/Source/GameLogic/Object/Behavior/BridgeScaffoldBehavior.cpp: unexpected emitted code symbol `??_GBridgeScaffoldBehavior@@UAEPAXI@Z`.",
+    "src/Code/GameEngine/Source/GameLogic/Object/Behavior/BridgeScaffoldBehavior.cpp: unexpected emitted code symbol `??1BehaviorModule@@MAE@XZ`.",
+    "src/Code/GameEngine/Source/GameLogic/Object/Behavior/BridgeScaffoldBehavior.cpp: unexpected emitted code symbol `??_GBehaviorModule@@MAEPAXI@Z`."
+  ],
+  "functions": [
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Object/Behavior/BridgeScaffoldBehavior.cpp",
+      "rva": "0x458279",
+      "name": "?setPositions@BridgeScaffoldBehavior@@UAEXPBVCoord3D@@00@Z",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Object/Behavior/BridgeScaffoldBehavior.cpp",
+      "rva": "0x45829e",
+      "name": "?setMotion@BridgeScaffoldBehavior@@UAEXW4ScaffoldTargetMotion@@@Z",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Object/Behavior/BridgeScaffoldBehavior.cpp",
+      "rva": "0x4582cb",
+      "name": "?reverseMotion@BridgeScaffoldBehavior@@UAEXXZ",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Object/Behavior/BridgeScaffoldBehavior.cpp",
+      "rva": "0x4582f3",
+      "name": "?getBridgeScaffoldBehaviorInterfaceFromObject@BridgeScaffoldBehavior@@SAPAVBridgeScaffoldBehaviorInterface@@PAVObject@@@Z",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Object/Behavior/BridgeScaffoldBehavior.cpp",
+      "rva": "0x45831c",
+      "name": "??0BridgeScaffoldBehavior@@QAE@PAVThing@@PBVModuleData@@@Z",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Object/Behavior/BridgeScaffoldBehavior.cpp",
+      "rva": "0x4583a9",
+      "name": "?GetSnapshotName@BridgeScaffoldBehavior@@MBEPBDXZ",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Object/Behavior/BridgeScaffoldBehavior.cpp",
+      "rva": "0x4583bd",
+      "name": "?getModuleNameKey@BridgeScaffoldBehavior@@UBE?AW4NameKeyType@@XZ",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Object/Behavior/BridgeScaffoldBehavior.cpp",
+      "rva": "0x458422",
+      "name": "?update@BridgeScaffoldBehavior@@UAE?AW4UpdateSleepTime@@XZ",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Object/Behavior/BridgeScaffoldBehavior.cpp",
+      "rva": "0x458638",
+      "name": "?xfer@BridgeScaffoldBehavior@@MAEXPAVXfer@@@Z",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    }
+  ],
+  "errors": {}
+}
