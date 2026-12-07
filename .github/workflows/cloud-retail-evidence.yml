@@ -1,0 +1,87 @@
+name: Retail call-site and ledger evidence
+on:
+  push:
+    branches: [cloud-precheck/retail-evidence]
+permissions:
+  contents: read
+jobs:
+  scan:
+    if: github.repository == 'raisinbran/BFME2-Rebuild'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Inspect pinned retail image and source identities
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib,struct,re,subprocess,bisect
+          paths=[p for p in pathlib.Path("baseline").rglob("*") if p.is_file() and p.name.lower()=="game.dat"]
+          assert len(paths)==1, paths
+          p=paths[0]
+          b=p.read_bytes()
+          assert b[:2]==b'MZ'
+          pe=struct.unpack_from("<I",b,0x3c)[0]
+          assert b[pe:pe+4]==b'PE\0\0'
+          ns=struct.unpack_from("<H",b,pe+6)[0]
+          opt=pe+24
+          assert struct.unpack_from("<H",b,opt)[0]==0x10b
+          ib=struct.unpack_from("<I",b,opt+28)[0]
+          hdr=opt+struct.unpack_from("<H",b,pe+20)[0]
+          sections=[]
+          for i in range(ns):
+              n,vs,va,sz,off,_,_,_,_,ch=struct.unpack_from("<8sIIIIIIHHI",b,hdr+40*i)
+              sections.append((va,sz,off,ch))
+          def read(rva,n):
+              for va,sz,off,ch in sections:
+                  if va<=rva and rva+n<=va+sz:
+                      return b[off+rva-va:off+rva-va+n]
+              return b''
+          rows=[]
+          for psrc in pathlib.Path("src").rglob("*.cpp"):
+              try:
+                  for l in psrc.read_text(errors="replace").splitlines():
+                      m=re.search(r"// FUNCTION: BFME2 0x([0-9A-Fa-f]+) size=(\d+)(.*)",l)
+                      if m: rows.append((int(m[1],16),int(m[2]),str(psrc),m[3].strip()))
+              except OSError: pass
+          rows.sort()
+          starts=[x[0] for x in rows]
+          def owner(rva):
+              j=bisect.bisect_right(starts,rva)-1
+              if j>=0:
+                  t=rows[j]
+                  if rva<t[0]+t[1]:
+                      return f"{t[2]} RVA 0x{t[0]:08x} size={t[1]} {t[3][:180]}"
+              return "no source marker covers address"
+          for t in [0x6d9760,0x2c8e83,0x2c8ebb,0x28f633,0x4ce245]:
+              print(f"TARGET 0x{t:08x}: {owner(t)}")
+              if t in (0x2c8e83,0x2c8ebb):
+                  print("retail getter:",read(t,7).hex(" "))
+          print("Candidate direct call/jump sites to 0x006d9760 (raw scan; verify instruction boundaries):")
+          hits=[]
+          for va,sz,off,ch in sections:
+              if not ch&0x20000000: continue
+              code=b[off:off+sz]
+              for opc in (b'\xe8',b'\xe9'):
+                  i=code.find(opc)
+                  while i>=0 and i+5<=len(code):
+                      d=struct.unpack_from("<i",code,i+1)[0]
+                      if va+i+5+d==0x6d9760: hits.append((va+i,opc.hex()))
+                      i=code.find(opc,i+1)
+          for rva,op in hits[:50]:
+              print(f"0x{rva:08x} opcode={op} {owner(rva)}")
+          print(f"Total relative candidates: {len(hits)}")
+          abs_hits=0
+          addr=struct.pack("<I",ib+0x6d9760)
+          for va,sz,off,ch in sections:
+              blob=b[off:off+sz]
+              i=blob.find(addr)
+              while i>=0:
+                  abs_hits+=1
+                  if abs_hits<=30: print(f"Absolute address occurrence RVA 0x{va+i:08x}: {owner(va+i)}")
+                  i=blob.find(addr,i+1)
+          print(f"Total absolute occurrences: {abs_hits}")
+          PY
