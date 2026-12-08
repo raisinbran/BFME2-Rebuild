@@ -1,8 +1,8 @@
-name: "Recovery wave 19: preserve text-entry forward declaration"
+name: "Recovery wave 20: verify initializer after writer merge"
 on:
   push:
     branches:
-      - cloud-precheck/text-entry-dependency-wave19-20261207
+      - cloud-precheck/string-pair-init-revalidate-wave20-20261207
 permissions: {}
 jobs:
   precheck:
@@ -17,10 +17,10 @@ jobs:
       max-parallel: 6
       matrix:
         include:
-          - item: 'text-entry-max-chars'
-            rva: '0x00433D07'
+          - item: 'string-pair-init'
+            rva: '0x000B3F84'
     env:
-      BASE: '416d05a693794f37daf7ddbc7b16998f79a60b05'
+      BASE: 'a63ebadc33362eb074dab7c3e11cd7fe101a9ce6'
       ITEM: ${{ matrix.item }}
       TARGET_RVA: ${{ matrix.rva }}
     steps:
@@ -45,7 +45,7 @@ jobs:
           git branch -f main "$BASE"
           python3 - <<'PY'
           import json, os, pathlib, re, subprocess
-          cfg=json.loads("{\"remove-player-team\":{\"name\":\"Player::removeTeamFromList\",\"rva\":\"0x002ABD48\",\"deps\":[\"include/Common/Player.h\"],\"ops\":[{\"path\":\"src/Code/GameEngine/Source/Common/RTS/Player.cpp\",\"marker\":\"0x002ABD48\",\"body\":\"void Player::removeTeamFromList(TeamPrototype *team)\\n{\\n\\tfor (PlayerTeamList::iterator it = m_playerTeamPrototypes.begin(); it != m_playerTeamPrototypes.end(); ++it)\\n\\t{\\n\\t\\tif (team == *it)\\n\\t\\t{\\n\\t\\t\\tm_playerTeamPrototypes.erase(it);\\n\\t\\t\\treturn;\\n\\t\\t}\\n\\t}\\n}\"}]},\"remove-video-entry\":{\"name\":\"VideoPlayer::removeVideo\",\"rva\":\"0x00689CE0\",\"deps\":[\"include/GameClient/VideoPlayer.h\",\"include/GameClient/Video.h\"],\"ops\":[{\"path\":\"src/Code/Libraries/Source/VideoPlayer/VideoPlayer.cpp\",\"marker\":\"0x00689CE0\",\"body\":\"void VideoPlayer::removeVideo(Video *videoToRemove)\\n{\\n\\tfor (std::vector<Video>::iterator it = s_videosAvailableForPlay.begin(); it != s_videosAvailableForPlay.end(); ++it)\\n\\t{\\n\\t\\tif (it->m_internalName == videoToRemove->m_internalName)\\n\\t\\t{\\n\\t\\t\\ts_videosAvailableForPlay.erase(it);\\n\\t\\t\\treturn;\\n\\t\\t}\\n\\t}\\n}\"}]},\"text-entry-max-chars\":{\"name\":\"GadgetTextEntrySetMaxChars\",\"rva\":\"0x00433D07\",\"deps\":[\"include/GameClient/GameWindow.h\"],\"ops\":[{\"path\":\"src/unk/G00433C75.cpp\",\"include\":\"#include \\\"GameClient/GadgetTextEntry.h\\\"\"},{\"path\":\"src/unk/G00433C75.cpp\",\"marker\":\"0x00433D07\",\"body\":\"void GadgetTextEntrySetMaxChars(GameWindow *window, unsigned short count)\\n{\\n\\tif (window)\\n\\t{\\n\\t\\tGadgetTextEntryData *data = getTextEntryData(window);\\n\\t\\tif (data)\\n\\t\\t\\tdata->m_maxTextLen = count;\\n\\t}\\n}\"},{\"path\":\"include/GameClient/GadgetTextEntry.h\",\"old\":\"class BfmeKeyLC;\\nvoid GadgetTextEntrySetMaxChars(BfmeKeyLC *, unsigned short);\\t// 0x00433D07 (the map's spelling)\",\"replacement\":\"class BfmeKeyLC;\\nvoid GadgetTextEntrySetMaxChars(GameWindow *, unsigned short);\\t// 0x00433D07\"},{\"path\":\"src/Code/GameEngine/Source/GameClient/Gui/GUICallbacks/Apt/AptScoreScreen.cpp\",\"old\":\"GadgetTextEntrySetMaxChars((BfmeKeyLC *)window, 20);\",\"replacement\":\"GadgetTextEntrySetMaxChars(window, 20);\"},{\"path\":\"src/Code/GameEngine/Source/GameClient/Gui/GUICallbacks/Apt/AptCreateAHeroAppearance.cpp\",\"old\":\"GadgetTextEntrySetMaxChars((BfmeKeyLC *)m_window, 0x16);\",\"replacement\":\"GadgetTextEntrySetMaxChars(m_window, 0x16);\"}]}}")[os.environ["ITEM"]]
+          cfg=json.loads("{\"string-pair-init\":{\"name\":\"Rva000B3F84Pair::init\",\"rva\":\"0x000B3F84\",\"deps\":[\"include/Common/StringConcat.h\"],\"ops\":[{\"path\":\"src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/W3DScriptedModelDraw.cpp\",\"include\":\"#include \\\"Common/StringConcat.h\\\"\"},{\"path\":\"src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/W3DScriptedModelDraw.cpp\",\"include\":\"#include <string.h>\"},{\"path\":\"src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/W3DScriptedModelDraw.cpp\",\"marker\":\"0x000B3F84\",\"body\":\"Rva000B3F84Pair *Rva000B3F84Pair::init(const char *src)\\n{\\n\\tm_ptr = src;\\n\\tm_len = src ? strlen(src) : 0;\\n\\treturn this;\\n}\"}]}}")[os.environ["ITEM"]]
           assert cfg["rva"]==os.environ["TARGET_RVA"]
           rva=int(cfg["rva"],16)
           files=sorted({op["path"] for op in cfg["ops"]})
@@ -58,13 +58,6 @@ jobs:
                   claimed=set(re.findall(r"(?im)^Claim:\s*((?:src|include)/[^\s]+)",words))
                   if rva in addresses or rva+0x400000 in addresses or cfg["name"].lower() in words.lower() or set(files).intersection(claimed):
                       raise SystemExit("Already claimed by PR "+str(pr["number"]))
-          if cfg["name"]=="GadgetTextEntrySetMaxChars":
-              # Exact retail VA is image base 0x400000 + RVA 0x433D07.
-              output=subprocess.check_output(["objdump","-d","-M","intel","--start-address="+hex(rva+0x400000),"--stop-address="+hex(rva+0x400000+27),"baseline/game.dat"],text=True)
-              ops=[p[-1].strip() for line in output.splitlines() if len(p:=line.split("\t"))>=3 and re.match(r"\s*[0-9a-f]+:\s*$",p[0])]
-              if sum(line.startswith(("je ","jz ")) for line in ops)!=2 or not any("0x9c4acd" in line and line.startswith("call") for line in ops) or not any(re.match(r"mov\s+WORD PTR \[eax\+0x10\],",line) for line in ops):
-                  raise SystemExit("EVIDENCE HOLD: window/entry guards or max-length offset differ")
-              print("Retail confirms two null guards, the user-data getter and the 16-bit max-length store.")
           for op in cfg["ops"]:
               p=pathlib.Path(op["path"])
               raw=p.read_bytes()
@@ -279,7 +272,7 @@ jobs:
           git fetch --quiet upstream main
           python3 - <<'PY'
           import json, os, pathlib, re, subprocess
-          cfg=json.loads("{\"remove-player-team\":{\"name\":\"Player::removeTeamFromList\",\"rva\":\"0x002ABD48\",\"deps\":[\"include/Common/Player.h\"],\"ops\":[{\"path\":\"src/Code/GameEngine/Source/Common/RTS/Player.cpp\",\"marker\":\"0x002ABD48\",\"body\":\"void Player::removeTeamFromList(TeamPrototype *team)\\n{\\n\\tfor (PlayerTeamList::iterator it = m_playerTeamPrototypes.begin(); it != m_playerTeamPrototypes.end(); ++it)\\n\\t{\\n\\t\\tif (team == *it)\\n\\t\\t{\\n\\t\\t\\tm_playerTeamPrototypes.erase(it);\\n\\t\\t\\treturn;\\n\\t\\t}\\n\\t}\\n}\"}]},\"remove-video-entry\":{\"name\":\"VideoPlayer::removeVideo\",\"rva\":\"0x00689CE0\",\"deps\":[\"include/GameClient/VideoPlayer.h\",\"include/GameClient/Video.h\"],\"ops\":[{\"path\":\"src/Code/Libraries/Source/VideoPlayer/VideoPlayer.cpp\",\"marker\":\"0x00689CE0\",\"body\":\"void VideoPlayer::removeVideo(Video *videoToRemove)\\n{\\n\\tfor (std::vector<Video>::iterator it = s_videosAvailableForPlay.begin(); it != s_videosAvailableForPlay.end(); ++it)\\n\\t{\\n\\t\\tif (it->m_internalName == videoToRemove->m_internalName)\\n\\t\\t{\\n\\t\\t\\ts_videosAvailableForPlay.erase(it);\\n\\t\\t\\treturn;\\n\\t\\t}\\n\\t}\\n}\"}]},\"text-entry-max-chars\":{\"name\":\"GadgetTextEntrySetMaxChars\",\"rva\":\"0x00433D07\",\"deps\":[\"include/GameClient/GameWindow.h\"],\"ops\":[{\"path\":\"src/unk/G00433C75.cpp\",\"include\":\"#include \\\"GameClient/GadgetTextEntry.h\\\"\"},{\"path\":\"src/unk/G00433C75.cpp\",\"marker\":\"0x00433D07\",\"body\":\"void GadgetTextEntrySetMaxChars(GameWindow *window, unsigned short count)\\n{\\n\\tif (window)\\n\\t{\\n\\t\\tGadgetTextEntryData *data = getTextEntryData(window);\\n\\t\\tif (data)\\n\\t\\t\\tdata->m_maxTextLen = count;\\n\\t}\\n}\"},{\"path\":\"include/GameClient/GadgetTextEntry.h\",\"old\":\"class BfmeKeyLC;\\nvoid GadgetTextEntrySetMaxChars(BfmeKeyLC *, unsigned short);\\t// 0x00433D07 (the map's spelling)\",\"replacement\":\"class BfmeKeyLC;\\nvoid GadgetTextEntrySetMaxChars(GameWindow *, unsigned short);\\t// 0x00433D07\"},{\"path\":\"src/Code/GameEngine/Source/GameClient/Gui/GUICallbacks/Apt/AptScoreScreen.cpp\",\"old\":\"GadgetTextEntrySetMaxChars((BfmeKeyLC *)window, 20);\",\"replacement\":\"GadgetTextEntrySetMaxChars(window, 20);\"},{\"path\":\"src/Code/GameEngine/Source/GameClient/Gui/GUICallbacks/Apt/AptCreateAHeroAppearance.cpp\",\"old\":\"GadgetTextEntrySetMaxChars((BfmeKeyLC *)m_window, 0x16);\",\"replacement\":\"GadgetTextEntrySetMaxChars(m_window, 0x16);\"}]}}")[os.environ["ITEM"]]
+          cfg=json.loads("{\"string-pair-init\":{\"name\":\"Rva000B3F84Pair::init\",\"rva\":\"0x000B3F84\",\"deps\":[\"include/Common/StringConcat.h\"],\"ops\":[{\"path\":\"src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/W3DScriptedModelDraw.cpp\",\"include\":\"#include \\\"Common/StringConcat.h\\\"\"},{\"path\":\"src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/W3DScriptedModelDraw.cpp\",\"include\":\"#include <string.h>\"},{\"path\":\"src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/W3DScriptedModelDraw.cpp\",\"marker\":\"0x000B3F84\",\"body\":\"Rva000B3F84Pair *Rva000B3F84Pair::init(const char *src)\\n{\\n\\tm_ptr = src;\\n\\tm_len = src ? strlen(src) : 0;\\n\\treturn this;\\n}\"}]}}")[os.environ["ITEM"]]
           assert cfg["rva"]==os.environ["TARGET_RVA"]
           rva=int(cfg["rva"],16)
           files=sorted({op["path"] for op in cfg["ops"]})
@@ -320,4 +313,4 @@ jobs:
               raise SystemExit("NOT PUBLISHED: privacy pre-push check failed")
           print("VERIFIED TARGET MATCH; source and compiler gates pass; privacy pre-push check passes")
           PY
-          git push origin "HEAD:refs/heads/cloud-verified/new-$ITEM-dependency-416d05a6"
+          git push origin "HEAD:refs/heads/cloud-verified/new-$ITEM-a63ebadc"
