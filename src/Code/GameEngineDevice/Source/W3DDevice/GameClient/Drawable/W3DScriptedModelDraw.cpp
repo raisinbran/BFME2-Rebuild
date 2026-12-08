@@ -32,6 +32,8 @@ void rva000C48DB(void*,void*,void*,void*);
 
 #define PI 3.14159265359f
 #define TWO_PI 6.28318530718f
+#include "Common/StringConcat.h"
+#include <string.h>
 // FUNCTION: BFME2 0x000B2B3B size=7 name=?get@LivingWorldBuildPlotIconSubObject@@UBEHXZ evidence=X:proven (vtable) tier=B hypothesis:mm1-neighbour-pointers-mixed
 // FUNCTION: BFME2 0x000B2B42 size=58 name=?Rva000B2B42Clamp@@YAXPAH0H@Z evidence=?:placeholder tier=B hypothesis:mm1-neighbour-callers
 void Rva000B2B42Clamp(Int *start, Int *count, Int limit)
@@ -294,6 +296,12 @@ Bool ModelConditionFlags::rva000B3EB3() const
 // FUNCTION: BFME2 0x000B3F75 size=15 name=?rva000B3F75@Rva000B3F75@@QAEPAURva000B3F75Record@@H@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x000B3F84 size=33 name=?init@Rva000B3F84Pair@@QAEPAV1@PBD@Z evidence=?:placeholder tier=A
+Rva000B3F84Pair *Rva000B3F84Pair::init(const char *src)
+{
+	m_ptr = src;
+	m_len = src ? strlen(src) : 0;
+	return this;
+}
 
 // FUNCTION: BFME2 0x000B4071 size=14 name=?get@Rva000B4071DivMovField@@QBEHXZ evidence=?:placeholder tier=A
 
