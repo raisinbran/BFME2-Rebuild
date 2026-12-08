@@ -1,318 +1,113 @@
-name: "Recovery wave 25: typed copy and planar direction"
+name: "Recovery wave 26: typed dependency evidence"
 on:
   push:
     branches:
-      - cloud-precheck/typed-copy-wave25-20261208
-permissions: {}
+      - cloud-precheck/typed-dependency-wave26-20261208
+permissions:
+  contents: read
 jobs:
-  precheck:
-    name: ${{ matrix.item }} (${{ matrix.rva }})
+  evidence:
     if: github.repository == 'raisinbran/BFME2-Rebuild'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: write
-    strategy:
-      fail-fast: false
-      max-parallel: 6
-      matrix:
-        include:
-          - item: 'lan-slot-copy-assignment'
-            rva: '0x0044770F'
-          - item: 'object-planar-direction'
-            rva: '0x002654FC'
-    env:
-      BASE: '89204365df556d3bc12c2de34eaaa32e0a8c0c38'
-      ITEM: ${{ matrix.item }}
-      TARGET_RVA: ${{ matrix.rva }}
+    timeout-minutes: 12
     steps:
-      - name: Check out fork branch
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           fetch-depth: 0
-          persist-credentials: true
-
-      - name: Prepare isolated candidate on exact main
+          persist-credentials: false
+      - name: Pin current upstream source
+        run: |
+          set -euo pipefail
+          git fetch --quiet https://github.com/Open-BFME/BFME2-Rebuild.git main
+          git merge-base --is-ancestor 89204365df556d3bc12c2de34eaaa32e0a8c0c38 FETCH_HEAD
+          git checkout --detach 89204365df556d3bc12c2de34eaaa32e0a8c0c38
+      - name: Inspect retail table and dependency identities without modifying source
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p /tmp/fork-precheck
-          exec > >(tee /tmp/fork-precheck/prepare.txt) 2>&1
-          git remote add upstream https://github.com/Open-BFME/BFME2-Rebuild.git 2>/dev/null || git remote set-url upstream https://github.com/Open-BFME/BFME2-Rebuild.git
-          git fetch --quiet upstream main
-          git merge-base --is-ancestor "$BASE" upstream/main
-          git checkout --detach "$BASE"
-          git branch -f main "$BASE"
           python3 - <<'PY'
-          import json, os, pathlib, re, subprocess
-          cfg=json.loads("{\"lan-slot-copy-assignment\":{\"name\":\"LANGameSlot::isLocalPlayer\",\"rva\":\"0x0044770F\",\"deps\":[\"include/GameNetwork/LANGameInfo.h\",\"include/GameNetwork/LANAPI.h\",\"include/GameNetwork/GameSlot.h\",\"include/GameNetwork/BfmeNetAddress.h\"],\"ops\":[{\"path\":\"src/unk/O0044770F.cpp\",\"include\":\"#include \\\"GameNetwork/LANGameInfo.h\\\"\"},{\"path\":\"src/unk/O0044770F.cpp\",\"include\":\"#include \\\"GameNetwork/LANAPI.h\\\"\"},{\"path\":\"src/unk/O0044770F.cpp\",\"marker\":\"0x0044770F\",\"body\":\"Bool LANGameSlot::isLocalPlayer() const\\n{\\n\\tif (!isHuman() || !TheLAN)\\n\\t\\treturn false;\\n\\tif (TheLAN->GetLocalAddress()->Rva00248CBF(&m_address))\\n\\t\\treturn true;\\n\\tBfmeNetAddress address;\\n\\taddress = *TheLAN->GetLocalAddress();\\n\\taddress.m_port += 8;\\n\\treturn address.Rva00248CBF(&m_address);\\n}\"}]},\"object-planar-direction\":{\"name\":\"Object::getPlanarDirectionTo\",\"rva\":\"0x002654FC\",\"deps\":[\"include/Common/Thing.h\",\"include/Common/Coord3D.h\",\"src/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate.cpp\"],\"ops\":[{\"path\":\"include/GameLogic/Object.h\",\"old\":\"\\tCoord3D *getPlanarDirectionTo(Coord3D *direction, const Object *other) const;\",\"replacement\":\"\\tvoid Get2DCenterVectorTo(Coord3D *direction, const Coord3D *position) const;\\n\\tCoord3D *getPlanarDirectionTo(Coord3D *direction, const Object *other) const;\"},{\"path\":\"src/unk/O002654C8.cpp\",\"marker\":\"0x002654FC\",\"body\":\"Coord3D *Object::getPlanarDirectionTo(Coord3D *direction, const Object *other) const\\n{\\n\\tGet2DCenterVectorTo(direction, other->getPosition());\\n\\treturn direction;\\n}\"}]}}")[os.environ["ITEM"]]
-          assert cfg["rva"]==os.environ["TARGET_RVA"]
-          rva=int(cfg["rva"],16)
-          files=sorted({op["path"] for op in cfg["ops"]})
-          all_paths=files+cfg["deps"]
+          import json, pathlib, re, struct, subprocess, tempfile
+          from collections import defaultdict
+          b=pathlib.Path("baseline/game.dat").read_bytes()
+          pe=struct.unpack_from("<I",b,0x3c)[0]
+          assert b[pe:pe+4]==b"PE\0\0"
+          opt=pe+24
+          assert struct.unpack_from("<H",b,opt)[0]==0x10b
+          ib=struct.unpack_from("<I",b,opt+28)[0]
+          hdr=opt+struct.unpack_from("<H",b,pe+20)[0]
+          sections=[]
+          for i in range(struct.unpack_from("<H",b,pe+6)[0]):
+              n,vs,va,sz,off,_,_,_,_,ch=struct.unpack_from("<8sIIIIIIHHI",b,hdr+40*i)
+              sections.append((va,sz,off,ch))
+          def readva(va,n):
+              rva=va-ib
+              for start,size,off,ch in sections:
+                  if start<=rva and rva+n<=start+size:
+                      return b[off+rva-start:off+rva-start+n]
+              raise ValueError(f"VA outside file-backed section: {va:x}")
+          def cstring(va):
+              buf=bytearray()
+              for i in range(120):
+                  x=readva(va+i,1)
+                  if x==b"\0":
+                      return buf.decode("ascii")
+                  buf.extend(x)
+              raise ValueError("Unterminated token")
+          def source_files():
+              for p in pathlib.Path("src").rglob("*.cpp"):
+                  if not str(p).startswith(("src/Code/Tools/","src/stlport-","src/gamespy-sdk/")):
+                      yield p
+          index=defaultdict(list)
+          marker=re.compile(r"(?m)^// FUNCTION: BFME2 0x([0-9A-Fa-f]+) size=(\d+) name=(\S+)")
+          for p in source_files():
+              for a,n,s in marker.findall(p.read_text(errors="replace")):
+                  index[int(a,16)].append({"name":s,"size":int(n),"path":str(p)})
+          def rows(rva):
+              return index.get(rva,[])
+          def shape(rva,size):
+              with tempfile.NamedTemporaryFile() as tmp:
+                  tmp.write(readva(ib+rva,size))
+                  tmp.flush()
+                  raw=subprocess.check_output(["objdump","-D","-b","binary","-m","i386","-M","intel",f"--adjust-vma={ib+rva}",tmp.name],text=True)
+              return [p[-1].strip() for line in raw.splitlines() if len(p:=line.split("\t"))>=3 and re.match(r"\s*[0-9a-f]+:\s*$",p[0])]
+          def emit(kind,report):
+              print(kind,json.dumps(report,separators=(",",":")))
           prs=json.loads(subprocess.check_output(["gh","api","--paginate","--slurp","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True))
-          for page in prs:
-              for pr in page:
-                  words=pr["title"]+"\n"+(pr.get("body") or "")
-                  addresses={int(x,16) for x in re.findall(r"\b0x([0-9a-fA-F]{5,8})\b",words)}
-                  claimed=set(re.findall(r"(?im)^Claim:\s*((?:src|include)/[^\s]+)",words))
-                  if rva in addresses or rva+0x400000 in addresses or cfg["name"].lower() in words.lower() or set(files).intersection(claimed):
-                      raise SystemExit("Already claimed by PR "+str(pr["number"]))
-          for op in cfg["ops"]:
-              p=pathlib.Path(op["path"])
-              raw=p.read_bytes()
-              nl=b"\r\n" if b"\r\n" in raw else b"\n"
-              def enc(s):
-                  return s.encode("utf-8").replace(b"\n",nl)
-              if "include" in op:
-                  addition=enc(op["include"])
-                  if addition not in raw:
-                      first=raw.index(b"// FUNCTION: BFME2 ")
-                      raw=raw[:first]+addition+nl+raw[first:]
-              elif "marker" in op:
-                  pattern=rb"(?m)^// FUNCTION: BFME2 "+op["marker"].encode()+rb" [^\r\n]*\r?\n"
-                  found=list(re.finditer(pattern,raw))
-                  if len(found)!=1 or enc(op["body"]) in raw:
-                      raise SystemExit("Ambiguous or already implemented target: "+str(p))
-                  pos=found[0].end()
-                  tail=raw[pos:].lstrip()
-                  if tail and not tail.startswith(b"// FUNCTION: BFME2 "):
-                      raise SystemExit("Target is not blank: "+str(p))
-                  raw=raw[:pos]+enc(op["body"])+nl+raw[pos:]
-              else:
-                  old=enc(op["old"])
-                  if raw.count(old)!=1:
-                      raise SystemExit("Ambiguous exact source anchor: "+str(p))
-                  raw=raw.replace(old,enc(op["replacement"]),1)
-              p.write_bytes(raw)
-          print("Existing typed implementation prepared for one isolated target.")
+          claims=[p for page in prs for p in page]
+          for name,rva in [("HordeContainModuleData::buildFieldParse",0x475927),("MeshModelClass::Compute_Ram_Size",0x1880e0),("SidesList::addSide",0x32d076),("ShroudManagerImpl::GetShroudStatusForPlayer",0x73b940)]:
+              hits=[]
+              for pr in claims:
+                  words=(pr["title"]+"\n"+(pr.get("body") or "")).lower()
+                  if name.lower() in words or any(x in {int(y,16) for y in re.findall(r"\b0x([0-9a-f]{5,8})\b",words)} for x in (rva,rva+ib)):
+                      hits.append(pr["number"])
+              emit("CLAIM SCREEN",{"target":name,"rva":hex(rva),"claims":hits,"ledger":rows(rva)})
+          # Decode the table referenced by the actual 27-byte function, not an assumed layout.
+          code=readva(ib+0x475927,27)
+          assert b"\x68\x30\x55\xc4\x00" in code, "Table pointer not found in pinned retail body"
+          header=pathlib.Path("include/GameLogic/Module/HordeContainModuleData.h").read_text()
+          header_lines=[l.strip() for l in header.splitlines() if "offsetof(HordeContainModuleData," in l or "static void parse" in l]
+          emit("HORDE TYPED WITNESSES",{"header":header_lines})
+          for i in range(128):
+              token,parser,userdata,offset=struct.unpack("<IIII",readva(0xC45530+16*i,16))
+              if not any((token,parser,userdata,offset)):
+                  emit("HORDE TABLE END",{"rows":i})
+                  break
+              assert token and parser, "Malformed table row"
+              field=cstring(token)
+              emit("HORDE FIELD",{"field":field,"parser_rva":hex(parser-ib),"identities":rows(parser-ib),"user_data":hex(userdata),"offset":hex(offset)})
+          else:
+              raise RuntimeError("Unterminated field table")
+          # Establish the owner and signature of dependencies before allowing source experiments.
+          for rva in (0x15cae0,0x16eee0,0x32b540,0x5cb260,0x73a1d0,0x26382b):
+              identities=rows(rva)
+              size=min(max([v["size"] for v in identities] or [48]),256)
+              emit("DEPENDENCY",{"rva":hex(rva),"identities":identities,"instructions":shape(rva,size)})
+          # Find possible existing tables, inline implementations and canonical typed declarations.
+          for p in [pathlib.Path("src/Code/GameEngine/Source/GameLogic/Object/Contain/HordeContain/HordeContain.cpp"),pathlib.Path("include/GameLogic/SidesList.h"),pathlib.Path("include/WW3D2/MeshMatDescClass.h"),pathlib.Path("include/WW3D2/MaterialInfoClass.h"),pathlib.Path("include/shroudmanager/ShroudManagerImpl.h")]:
+              lines=p.read_text(errors="replace").splitlines()
+              found=[line.strip() for line in lines if re.search(r"\b(?:FieldParse|Compute_Ram_Size|SidesListNotifier|elementAtByCoord|m_unk0x10)\b",line) and not line.lstrip().startswith("// FUNCTION:")]
+              emit("CANONICAL SOURCE",{"path":str(p),"lines":found[:40]})
+          assert not subprocess.check_output(["git","status","--porcelain"],text=True).strip(), "Read-only evidence step changed tracked worktree"
           PY
-          git add -u
-          python3 - <<'PY'
-          import subprocess, pathlib, re
-          files=subprocess.check_output(["git","diff","--cached","--name-only","-z"]).decode().split("\0")
-          files=[f for f in files if f]
-          if not files or any(not ((f.startswith("src/") and not f.startswith("src/Code/Tools/") and f.endswith((".cpp",".c"))) or (f.startswith("include/") and f.endswith(".h"))) for f in files):
-              raise SystemExit("Candidate changes outside allowed source scope")
-          PY
-          if git diff --cached --quiet; then echo 'No candidate changes remain'; exit 1; fi
-          TREE=$(git write-tree)
-          export GIT_AUTHOR_NAME="github-actions[bot]" GIT_COMMITTER_NAME="github-actions[bot]"
-          export GIT_AUTHOR_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
-          export GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
-          CANDIDATE=$(printf 'Recover %s\n' "$ITEM" | git commit-tree "$TREE" -p "$BASE")
-          git checkout --detach "$CANDIDATE"
-          echo "$CANDIDATE" > /tmp/fork-precheck/candidate.txt
-          git diff --stat "$BASE" HEAD
-
-      - name: Cache verified VC++ 7.1 toolchain
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
-        with:
-          path: |
-            ~/.cache/bfme2-rebuild
-            ~/.config/bfme2-rebuild
-            ~/.cache/bfme2-judge
-          key: bfme2-vc71-toolchain-v1-${{ hashFiles('docs/compiler-image.md', 'tools/local_check/setup_toolchain.py') }}
-          restore-keys: |
-            bfme2-vc71-toolchain-v1-
-
-      - name: Install Wine (32-bit) for cl.exe 13.10.3077
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo dpkg --add-architecture i386
-          sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends wine wine32:i386 g++ llvm-18-dev
-
-      - name: Verify or fetch VC++ 7.1 toolchain
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 tools/local_check/setup_toolchain.py
-
-      - name: Run gate.py + VC++ 7.1 precheck.py
-        id: check
-        shell: bash
-        run: |
-          set +e
-          mkdir -p /tmp/fork-precheck
-          python3 tools/gates/gate.py . main HEAD --json /tmp/fork-precheck/gate.json > /tmp/fork-precheck/gate.txt 2>&1
-          GATE_RC=$?
-          python3 tools/local_check/precheck.py \
-            --base main \
-            --head HEAD \
-            --backend host \
-            --json /tmp/fork-precheck/precheck.json > /tmp/fork-precheck/precheck.txt 2>&1
-          PRECHECK_RC=$?
-          echo "gate_rc=$GATE_RC" >> "$GITHUB_OUTPUT"
-          echo "precheck_rc=$PRECHECK_RC" >> "$GITHUB_OUTPUT"
-          exit 0
-
-      - name: Collect focused diagnostics on changed, unmatched functions
-        if: steps.check.outputs.precheck_rc == '1' && steps.check.outputs.gate_rc == '0'
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import os, json, pathlib, subprocess, sys
-          out = pathlib.Path("/tmp/fork-precheck")
-          verdict = out / "precheck.json"
-          if not verdict.exists():
-              sys.exit(0)
-          data = json.loads(verdict.read_text())
-          sys.path.insert(0, str(pathlib.Path("tools/local_check").resolve()))
-          import precheck
-          judge = precheck.JudgeRunner("host", precheck.load_toolchain(None, auto_setup=False), pathlib.Path.cwd())
-          env = judge._host_env()
-          changed = set(data.get("changed", []))
-          targets = [r for r in data.get("functions", []) if r["tu"] in changed and r["after"] == "PARTIAL" and r["before"] != "PARTIAL"][:4]
-          for row in targets:
-              rva = row["rva"]
-              if not rva.startswith("0x") or not row["tu"].startswith("src/"):
-                  continue
-              with (out / ("diff-" + rva + ".txt")).open("w", encoding="utf-8") as log:
-                  subprocess.run(
-                      [sys.executable, "tools/judge/bin/judge.py", "HEAD", row["tu"], "--diff", rva],
-                      env=env, stdout=log, stderr=subprocess.STDOUT, check=False, timeout=120
-                  )
-          PY
-
-      - name: Build concise report.md
-        if: always()
-        shell: bash
-        env:
-          GATE_RC: ${{ steps.check.outputs.gate_rc }}
-          PRECHECK_RC: ${{ steps.check.outputs.precheck_rc }}
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import json, os, pathlib, subprocess
-
-          sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-          base = os.environ["BASE"]
-          branch = os.environ.get("GITHUB_REF_NAME", "HEAD")
-          gate_rc = int(os.environ.get("GATE_RC") or "2")
-          precheck_rc = int(os.environ.get("PRECHECK_RC") or "2")
-          status = "PASS" if (gate_rc == 0 and precheck_rc == 0) else "FAIL"
-
-          out_dir = pathlib.Path("/tmp/fork-precheck")
-          out_dir.mkdir(parents=True, exist_ok=True)
-          gate_txt = (out_dir / "gate.txt").read_text(encoding="utf-8", errors="replace").strip() if (out_dir / "gate.txt").exists() else ""
-          pre_txt = (out_dir / "precheck.txt").read_text(encoding="utf-8", errors="replace").strip() if (out_dir / "precheck.txt").exists() else ""
-
-          lines = [
-              f"# Fork Pre-check Report: `{status}`",
-              "",
-              f"- **Candidate:** {os.environ['ITEM']} | **Target:** {os.environ['TARGET_RVA']}",
-              f"- **Head SHA:** `{sha}`",
-              f"- **Merge base (`upstream/main`):** `{base[:12]}`",
-              f"- **gate.py exit:** `{gate_rc}` | **precheck.py exit:** `{precheck_rc}`",
-              "",
-              "## Source rules (`tools/gates/gate.py`)",
-              "```text",
-              (gate_txt or "(no output)")[-4000:],
-              "```",
-              "",
-              "## VC++ 7.1 byte-match (`tools/local_check/precheck.py --backend host`)",
-              "```text",
-              (pre_txt or "(no output)")[-8000:],
-              "```",
-              "",
-          ]
-          for p in sorted(out_dir.glob("diff-*.txt")):
-              lines += ["", "## Focused comparison " + p.stem, "```text", p.read_text(errors="replace")[-4500:], "```"]
-          report = "\n".join(lines)
-          (out_dir / "report.md").write_text(report, encoding="utf-8")
-          PY
-
-      - name: Sanitize reports before publication
-        if: always()
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import os, pathlib, re
-          out = pathlib.Path("/tmp/fork-precheck")
-          out.mkdir(parents=True, exist_ok=True)
-          email = re.compile(r"[A-Z0-9._%+\[\]-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.I)
-          trailer = re.compile(r"(?im)^\s*(?:co.authored.by|generated.by|requested.by|signed.off.by|reviewed.by|assisted.by)\s*:.*$")
-          for p in out.iterdir():
-              if p.is_file() and p.suffix in (".txt", ".json", ".md"):
-                  s = p.read_text(encoding="utf-8", errors="replace")
-                  s = email.sub(lambda m: m.group(0) if m.group(0).lower().endswith("@users.noreply.github.com") else "[redacted email]", s)
-                  s = trailer.sub("[redacted attribution]", s)
-                  p.write_text(s, encoding="utf-8")
-          report = out / "report.md"
-          if report.is_file():
-              s = report.read_text(encoding="utf-8")
-              print(s)
-              summary = os.environ.get("GITHUB_STEP_SUMMARY")
-              if summary:
-                  with open(summary, "a", encoding="utf-8") as fh:
-                      fh.write(s + "\n")
-          PY
-
-      - name: Upload exact-head verification report
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: fork-precheck-new-${{ matrix.item }}
-          path: /tmp/fork-precheck/
-          if-no-files-found: warn
-
-      - name: Verify target gain and publish only regression-free candidate
-        if: always() && steps.check.outcome == 'success'
-        shell: bash
-        env:
-          GATE_RC: ${{ steps.check.outputs.gate_rc }}
-          PRECHECK_RC: ${{ steps.check.outputs.precheck_rc }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          git fetch --quiet upstream main
-          python3 - <<'PY'
-          import json, os, pathlib, re, subprocess
-          cfg=json.loads("{\"lan-slot-copy-assignment\":{\"name\":\"LANGameSlot::isLocalPlayer\",\"rva\":\"0x0044770F\",\"deps\":[\"include/GameNetwork/LANGameInfo.h\",\"include/GameNetwork/LANAPI.h\",\"include/GameNetwork/GameSlot.h\",\"include/GameNetwork/BfmeNetAddress.h\"],\"ops\":[{\"path\":\"src/unk/O0044770F.cpp\",\"include\":\"#include \\\"GameNetwork/LANGameInfo.h\\\"\"},{\"path\":\"src/unk/O0044770F.cpp\",\"include\":\"#include \\\"GameNetwork/LANAPI.h\\\"\"},{\"path\":\"src/unk/O0044770F.cpp\",\"marker\":\"0x0044770F\",\"body\":\"Bool LANGameSlot::isLocalPlayer() const\\n{\\n\\tif (!isHuman() || !TheLAN)\\n\\t\\treturn false;\\n\\tif (TheLAN->GetLocalAddress()->Rva00248CBF(&m_address))\\n\\t\\treturn true;\\n\\tBfmeNetAddress address;\\n\\taddress = *TheLAN->GetLocalAddress();\\n\\taddress.m_port += 8;\\n\\treturn address.Rva00248CBF(&m_address);\\n}\"}]},\"object-planar-direction\":{\"name\":\"Object::getPlanarDirectionTo\",\"rva\":\"0x002654FC\",\"deps\":[\"include/Common/Thing.h\",\"include/Common/Coord3D.h\",\"src/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate.cpp\"],\"ops\":[{\"path\":\"include/GameLogic/Object.h\",\"old\":\"\\tCoord3D *getPlanarDirectionTo(Coord3D *direction, const Object *other) const;\",\"replacement\":\"\\tvoid Get2DCenterVectorTo(Coord3D *direction, const Coord3D *position) const;\\n\\tCoord3D *getPlanarDirectionTo(Coord3D *direction, const Object *other) const;\"},{\"path\":\"src/unk/O002654C8.cpp\",\"marker\":\"0x002654FC\",\"body\":\"Coord3D *Object::getPlanarDirectionTo(Coord3D *direction, const Object *other) const\\n{\\n\\tGet2DCenterVectorTo(direction, other->getPosition());\\n\\treturn direction;\\n}\"}]}}")[os.environ["ITEM"]]
-          assert cfg["rva"]==os.environ["TARGET_RVA"]
-          rva=int(cfg["rva"],16)
-          files=sorted({op["path"] for op in cfg["ops"]})
-          all_paths=files+cfg["deps"]
-          prs=json.loads(subprocess.check_output(["gh","api","--paginate","--slurp","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True))
-          for page in prs:
-              for pr in page:
-                  words=pr["title"]+"\n"+(pr.get("body") or "")
-                  addresses={int(x,16) for x in re.findall(r"\b0x([0-9a-fA-F]{5,8})\b",words)}
-                  claimed=set(re.findall(r"(?im)^Claim:\s*((?:src|include)/[^\s]+)",words))
-                  if rva in addresses or rva+0x400000 in addresses or cfg["name"].lower() in words.lower() or set(files).intersection(claimed):
-                      raise SystemExit("Already claimed by PR "+str(pr["number"]))
-          subprocess.run(["git","diff","--quiet",os.environ["BASE"],"upstream/main","--",*all_paths],check=True)
-          def git(*args):
-              return subprocess.check_output(["git", *args], text=True)
-          out = pathlib.Path("/tmp/fork-precheck")
-          if os.environ.get("GATE_RC") != "0" or os.environ.get("PRECHECK_RC") != "0":
-              raise SystemExit("NOT PUBLISHED: gate or precheck failed")
-          data = json.loads((out / "precheck.json").read_text())
-          base = os.environ["BASE"]
-          sha = git("rev-parse", "HEAD").strip()
-          if data["head"] != sha or data["base"] != base or data["rules"]:
-              raise SystemExit("NOT PUBLISHED: incorrect comparison or regression")
-          target = int(os.environ["TARGET_RVA"], 16)
-          rows = [r for r in data["functions"] if int(r["rva"],16) == target]
-          counts=data["counts"]
-          if any(counts.get(k,0) for k in ("lost_credit","lost_proof","lost_verified","new_compiler_errors","new_source_gates")):
-              raise SystemExit("NOT PUBLISHED: regression counters")
-          if not any(r["after"] == "MATCH" and r["before"] != "MATCH" for r in rows):
-              raise SystemExit("NOT PUBLISHED: target did not gain MATCH")
-          author, committer, message = git("show", "-s", "--format=%ae%n%ce%n%B", sha).split("\n", 2)
-          email = re.compile(r"[A-Z0-9._%+\[\]-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.I)
-          safe = re.compile(r"[A-Z0-9._%+\[\]-]+@users\.noreply\.github\.com", re.I)
-          trailer = re.compile(r"(?im)^\s*(?:co.authored.by|generated.by|requested.by|signed.off.by|reviewed.by|assisted.by|attributed.to)\s*:")
-          patch = git("diff", "--no-ext-diff", "--unified=0", base, sha)
-          added = "\n".join(x[1:] for x in patch.splitlines() if x.startswith("+") and not x.startswith("+++"))
-          if not all(safe.fullmatch(x) for x in (author, committer)) or trailer.search(message + "\n" + added) or any(not safe.fullmatch(x) for x in email.findall(message + "\n" + added)):
-              raise SystemExit("NOT PUBLISHED: privacy pre-push check failed")
-          print("VERIFIED TARGET MATCH; source and compiler gates pass; privacy pre-push check passes")
-          PY
-          git push origin "HEAD:refs/heads/cloud-verified/new-$ITEM-89204365"
