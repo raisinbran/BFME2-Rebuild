@@ -1,8 +1,8 @@
-name: "Recovery wave 7: Apt clip-stack cleanup"
+name: "Recovery wave 13: typed string-pair helpers"
 on:
   push:
     branches:
-      - cloud-precheck/typed-wave7-20261207
+      - cloud-precheck/string-helper-wave13-20261207
 permissions: {}
 jobs:
   precheck:
@@ -17,10 +17,12 @@ jobs:
       max-parallel: 6
       matrix:
         include:
-          - item: 'apt-clip-stack-shutdown'
-            rva: '0x006E0020'
+          - item: 'string-pair-write'
+            rva: '0x000B44F0'
+          - item: 'string-pair-init'
+            rva: '0x000B3F84'
     env:
-      BASE: 'e15819e51720aa964c489f96ffce472db2f9d9e5'
+      BASE: '416d05a693794f37daf7ddbc7b16998f79a60b05'
       ITEM: ${{ matrix.item }}
       TARGET_RVA: ${{ matrix.rva }}
     steps:
@@ -45,14 +47,36 @@ jobs:
           git branch -f main "$BASE"
           python3 - <<'PY'
           import json, os, pathlib, re
-          changes=json.loads("{\"apt-clip-stack-shutdown\":[{\"path\":\"src/unk/G006E0020.cpp\",\"include\":\"#include \\\"Apt/AptMath.h\\\"\"},{\"path\":\"src/unk/G006E0020.cpp\",\"include\":\"#include \\\"Apt/DogmaAllocator.h\\\"\"},{\"path\":\"src/unk/G006E0020.cpp\",\"marker\":\"0x006E0020\",\"body\":\"void AptMath::ClipStackShutdown()\\n{\\n    if (m_pClipStack)\\n    {\\n        g_pDogmaPoolManager->freeBlock(m_pClipStackBlock, m_nStackCapacity * sizeof(ClipTransform_t) + 0x10);\\n        m_pClipStack = 0;\\n    }\\n}\"}]}")
+          changes=json.loads("{\"string-pair-write\":[{\"path\":\"src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/W3DScriptedModelDraw.cpp\",\"include\":\"#include \\\"Common/StringConcat.h\\\"\"},{\"path\":\"src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/W3DScriptedModelDraw.cpp\",\"include\":\"#include <string.h>\"},{\"path\":\"src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/W3DScriptedModelDraw.cpp\",\"marker\":\"0x000B44F0\",\"body\":\"int Rva000B3F84Pair::write(char *dst)\\n{\\n\\tmemcpy(dst, m_ptr, m_len);\\n\\treturn m_len;\\n}\"}],\"string-pair-init\":[{\"path\":\"src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/W3DScriptedModelDraw.cpp\",\"include\":\"#include \\\"Common/StringConcat.h\\\"\"},{\"path\":\"src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/W3DScriptedModelDraw.cpp\",\"include\":\"#include <string.h>\"},{\"path\":\"src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/W3DScriptedModelDraw.cpp\",\"marker\":\"0x000B3F84\",\"body\":\"Rva000B3F84Pair *Rva000B3F84Pair::init(const char *src)\\n{\\n\\tm_ptr = src;\\n\\tm_len = src ? strlen(src) : 0;\\n\\treturn this;\\n}\"}]}")
           import subprocess
           prs = json.loads(subprocess.check_output(["gh","api","--paginate","--slurp","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True))
           for page in prs:
               for pr in page:
                   words=(str(pr.get("title",""))+"\n"+str(pr.get("body",""))).lower()
-                  if "clipstackshutdown" in words or "006e0020" in words or "0x6e0020" in words:
+                  addr=os.environ["TARGET_RVA"].lower()
+                  short=hex(int(addr,16))
+                  method="write" if os.environ["ITEM"]=="string-pair-write" else "init"
+                  if addr in words or short in words or ("rva000b3f84pair" in words and (method in words or "string-pair" in words)) or re.search(r"(?im)^claim:\s*src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/W3DScriptedModelDraw\.cpp\b",words,re.I):
                       raise SystemExit("Target already claimed by PR "+str(pr["number"]))
+          target=int(os.environ["TARGET_RVA"],16)
+          def ins(rva,size):
+              raw=subprocess.check_output(["objdump","-d","-M","intel","--start-address="+hex(0x400000+rva),"--stop-address="+hex(0x400000+rva+size),"baseline/game.dat"],text=True)
+              return [p[-1].strip() for l in raw.splitlines() if len(p:=l.split("\t"))>=3]
+          def calls(rows):
+              return [int(m[1],16) for row in rows if (m:=re.match(r"call\s+(0x[0-9a-f]+)\b",row,re.I))]
+          if target==0x000B44F0:
+              rows=ins(target,27)
+              ref=ins(0x002342A7,30)
+              if len(calls(rows))!=1 or calls(rows)!=calls(ref) or not any("[esi+0x4]" in row or "[ecx+0x4]" in row for row in rows):
+                  raise SystemExit("EVIDENCE HOLD: byte writer does not share the established copy helper and length member")
+              print("Retail byte writer shares the copy helper used by the existing wide writer.")
+          elif target==0x000B3F84:
+              rows=ins(target,33)
+              if len(calls(rows))!=1 or not any(re.search(r"\b(?:je|jne|jz|jnz)\s",row) for row in rows) or not any("[esi+0x4]" in row or "[ecx+0x4]" in row for row in rows):
+                  raise SystemExit("EVIDENCE HOLD: initializer shape differs from typed nullable pointer/length initialization")
+              print("Retail initializer has the nullable-input branch, one length call and length-member access.")
+          else:
+              raise SystemExit("Unexpected target")
           for op in changes[os.environ["ITEM"]]:
               p=pathlib.Path(op["path"])
               raw=p.read_bytes()
@@ -264,7 +288,7 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --quiet upstream main
-          git diff --quiet "$BASE" upstream/main -- src/unk/G006E0020.cpp include/Apt/AptMath.h include/Apt/DogmaAllocator.h
+          git diff --quiet "$BASE" upstream/main -- src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/W3DScriptedModelDraw.cpp include/Common/StringConcat.h
           python3 - <<'PY'
           import json, os, pathlib, re, subprocess
           import subprocess
@@ -272,7 +296,10 @@ jobs:
           for page in prs:
               for pr in page:
                   words=(str(pr.get("title",""))+"\n"+str(pr.get("body",""))).lower()
-                  if "clipstackshutdown" in words or "006e0020" in words or "0x6e0020" in words:
+                  addr=os.environ["TARGET_RVA"].lower()
+                  short=hex(int(addr,16))
+                  method="write" if os.environ["ITEM"]=="string-pair-write" else "init"
+                  if addr in words or short in words or ("rva000b3f84pair" in words and (method in words or "string-pair" in words)) or re.search(r"(?im)^claim:\s*src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/W3DScriptedModelDraw\.cpp\b",words,re.I):
                       raise SystemExit("Target already claimed by PR "+str(pr["number"]))
           def git(*args):
               return subprocess.check_output(["git", *args], text=True)
@@ -301,4 +328,4 @@ jobs:
               raise SystemExit("NOT PUBLISHED: privacy pre-push check failed")
           print("VERIFIED TARGET MATCH; source and compiler gates pass; privacy pre-push check passes")
           PY
-          git push origin "HEAD:refs/heads/cloud-verified/new-$ITEM-e15819e5"
+          git push origin "HEAD:refs/heads/cloud-verified/new-$ITEM-416d05a6"
