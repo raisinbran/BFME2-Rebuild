@@ -1,8 +1,8 @@
-name: "Recovery wave 20: verify initializer after writer merge"
+name: "Recovery wave 23: fog getter refresh and permanent shroud reveal"
 on:
   push:
     branches:
-      - cloud-precheck/string-pair-init-revalidate-wave20-20261207
+      - cloud-precheck/shroud-and-rebase-wave23-20261208
 permissions: {}
 jobs:
   precheck:
@@ -17,10 +17,12 @@ jobs:
       max-parallel: 6
       matrix:
         include:
-          - item: 'string-pair-init'
-            rva: '0x000B3F84'
+          - item: 'fog-getter-refresh'
+            rva: '0x00137520'
+          - item: 'permanent-map-reveal'
+            rva: '0x0073B410'
     env:
-      BASE: 'a63ebadc33362eb074dab7c3e11cd7fe101a9ce6'
+      BASE: '2d1a75fbbfeffeb877935dcdeed26a55a8aa488a'
       ITEM: ${{ matrix.item }}
       TARGET_RVA: ${{ matrix.rva }}
     steps:
@@ -45,46 +47,62 @@ jobs:
           git branch -f main "$BASE"
           python3 - <<'PY'
           import json, os, pathlib, re, subprocess
-          cfg=json.loads("{\"string-pair-init\":{\"name\":\"Rva000B3F84Pair::init\",\"rva\":\"0x000B3F84\",\"deps\":[\"include/Common/StringConcat.h\"],\"ops\":[{\"path\":\"src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/W3DScriptedModelDraw.cpp\",\"include\":\"#include \\\"Common/StringConcat.h\\\"\"},{\"path\":\"src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/W3DScriptedModelDraw.cpp\",\"include\":\"#include <string.h>\"},{\"path\":\"src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/W3DScriptedModelDraw.cpp\",\"marker\":\"0x000B3F84\",\"body\":\"Rva000B3F84Pair *Rva000B3F84Pair::init(const char *src)\\n{\\n\\tm_ptr = src;\\n\\tm_len = src ? strlen(src) : 0;\\n\\treturn this;\\n}\"}]}}")[os.environ["ITEM"]]
+          cfg=json.loads("{\"fog-getter-refresh\":{\"name\":\"DX8Caps::Is_Fog_Allowed\",\"rva\":\"0x00137520\",\"own_pr\":1050,\"old_head\":\"5811b7f3dc58ef1c1fa9cb169d339e52b704f31c\",\"old_branch\":\"cod/run16-20261129\",\"deps\":[],\"ops\":[{\"path\":\"include/WW3D2/DX8Caps.h\"},{\"path\":\"src/unk/O00137510.cpp\"}]},\"permanent-map-reveal\":{\"name\":\"ShroudManagerImpl::RevealMapForPlayerPermanently\",\"rva\":\"0x0073B410\",\"deps\":[\"include/Common/PlayerList.h\",\"include/Common/Region3D.h\",\"src/Code/Libraries/Source/shroudmanager/shroudmanager_impl.cpp\"],\"ops\":[{\"path\":\"include/shroudmanager/ShroudManagerImpl.h\",\"old\":\"\\tvoid ShroudIfFogged(ShroudManagerImpl *manager, Int playerIndex);\",\"replacement\":\"\\tvoid AddLooker(ShroudManagerImpl *manager, Int playerIndex);\\n\\tvoid ShroudIfFogged(ShroudManagerImpl *manager, Int playerIndex);\"},{\"path\":\"src/Code/Libraries/Source/shroudmanager/shroudmanager_data.cpp\",\"marker\":\"0x0073B410\",\"body\":\"void ShroudManagerImpl::RevealMapForPlayerPermanently(Int playerIndex)\\n{\\n\\tif (playerIndex < 0 || playerIndex >= MAX_PLAYER_COUNT)\\n\\t\\treturn;\\n\\tShroudManagerCell *end = m_cells + m_cellsHigh * m_cellsWide;\\n\\tfor (ShroudManagerCell *cell = m_cells; cell != end; ++cell)\\n\\t\\tcell->AddLooker(this, playerIndex);\\n}\"}]}}")[os.environ["ITEM"]]
           assert cfg["rva"]==os.environ["TARGET_RVA"]
           rva=int(cfg["rva"],16)
           files=sorted({op["path"] for op in cfg["ops"]})
           all_paths=files+cfg["deps"]
           prs=json.loads(subprocess.check_output(["gh","api","--paginate","--slurp","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True))
+          if cfg.get("own_pr"):
+              own=[pr for page in prs for pr in page if pr["number"]==cfg["own_pr"]]
+              if len(own)!=1 or own[0]["head"]["sha"]!=cfg["old_head"] or own[0]["head"]["ref"]!=cfg["old_branch"] or own[0]["head"]["repo"]["full_name"]!="raisinbran/BFME2-Rebuild":
+                  raise SystemExit("Existing PR head changed; withhold")
           for page in prs:
               for pr in page:
+                  if pr["number"]==cfg.get("own_pr"):
+                      continue
                   words=pr["title"]+"\n"+(pr.get("body") or "")
                   addresses={int(x,16) for x in re.findall(r"\b0x([0-9a-fA-F]{5,8})\b",words)}
                   claimed=set(re.findall(r"(?im)^Claim:\s*((?:src|include)/[^\s]+)",words))
                   if rva in addresses or rva+0x400000 in addresses or cfg["name"].lower() in words.lower() or set(files).intersection(claimed):
                       raise SystemExit("Already claimed by PR "+str(pr["number"]))
-          for op in cfg["ops"]:
-              p=pathlib.Path(op["path"])
-              raw=p.read_bytes()
-              nl=b"\r\n" if b"\r\n" in raw else b"\n"
-              def enc(s):
-                  return s.encode("utf-8").replace(b"\n",nl)
-              if "include" in op:
-                  addition=enc(op["include"])
-                  if addition not in raw:
-                      first=raw.index(b"// FUNCTION: BFME2 ")
-                      raw=raw[:first]+addition+nl+raw[first:]
-              elif "marker" in op:
-                  pattern=rb"(?m)^// FUNCTION: BFME2 "+op["marker"].encode()+rb" [^\r\n]*\r?\n"
-                  found=list(re.finditer(pattern,raw))
-                  if len(found)!=1 or enc(op["body"]) in raw:
-                      raise SystemExit("Ambiguous or already implemented target: "+str(p))
-                  pos=found[0].end()
-                  tail=raw[pos:].lstrip()
-                  if tail and not tail.startswith(b"// FUNCTION: BFME2 "):
-                      raise SystemExit("Target is not blank: "+str(p))
-                  raw=raw[:pos]+enc(op["body"])+nl+raw[pos:]
-              else:
-                  old=enc(op["old"])
-                  if raw.count(old)!=1:
-                      raise SystemExit("Ambiguous exact source anchor: "+str(p))
-                  raw=raw.replace(old,enc(op["replacement"]),1)
-              p.write_bytes(raw)
+          if cfg.get("own_pr"):
+              subprocess.run(["git","fetch","--quiet","origin","refs/heads/"+cfg["old_branch"]],check=True)
+              if subprocess.check_output(["git","rev-parse","FETCH_HEAD"],text=True).strip()!=cfg["old_head"]:
+                  raise SystemExit("Original PR branch advanced")
+              subprocess.run(["git","cherry-pick","--no-commit",cfg["old_head"]],check=True)
+              staged=set(subprocess.check_output(["git","diff","--cached","--name-only"],text=True).splitlines())
+              if staged!=set(files):
+                  raise SystemExit("Refreshed patch changed unexpected files")
+              print("Unchanged existing recovery replayed on exact current main.")
+          else:
+              for op in cfg["ops"]:
+                  p=pathlib.Path(op["path"])
+                  raw=p.read_bytes()
+                  nl=b"\r\n" if b"\r\n" in raw else b"\n"
+                  def enc(s):
+                      return s.encode("utf-8").replace(b"\n",nl)
+                  if "include" in op:
+                      addition=enc(op["include"])
+                      if addition not in raw:
+                          first=raw.index(b"// FUNCTION: BFME2 ")
+                          raw=raw[:first]+addition+nl+raw[first:]
+                  elif "marker" in op:
+                      pattern=rb"(?m)^// FUNCTION: BFME2 "+op["marker"].encode()+rb" [^\r\n]*\r?\n"
+                      found=list(re.finditer(pattern,raw))
+                      if len(found)!=1 or enc(op["body"]) in raw:
+                          raise SystemExit("Ambiguous or already implemented target: "+str(p))
+                      pos=found[0].end()
+                      tail=raw[pos:].lstrip()
+                      if tail and not tail.startswith(b"// FUNCTION: BFME2 "):
+                          raise SystemExit("Target is not blank: "+str(p))
+                      raw=raw[:pos]+enc(op["body"])+nl+raw[pos:]
+                  else:
+                      old=enc(op["old"])
+                      if raw.count(old)!=1:
+                          raise SystemExit("Ambiguous exact source anchor: "+str(p))
+                      raw=raw.replace(old,enc(op["replacement"]),1)
+                  p.write_bytes(raw)
           print("Existing typed implementation prepared for one isolated target.")
           PY
           git add -u
@@ -272,14 +290,20 @@ jobs:
           git fetch --quiet upstream main
           python3 - <<'PY'
           import json, os, pathlib, re, subprocess
-          cfg=json.loads("{\"string-pair-init\":{\"name\":\"Rva000B3F84Pair::init\",\"rva\":\"0x000B3F84\",\"deps\":[\"include/Common/StringConcat.h\"],\"ops\":[{\"path\":\"src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/W3DScriptedModelDraw.cpp\",\"include\":\"#include \\\"Common/StringConcat.h\\\"\"},{\"path\":\"src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/W3DScriptedModelDraw.cpp\",\"include\":\"#include <string.h>\"},{\"path\":\"src/Code/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/W3DScriptedModelDraw.cpp\",\"marker\":\"0x000B3F84\",\"body\":\"Rva000B3F84Pair *Rva000B3F84Pair::init(const char *src)\\n{\\n\\tm_ptr = src;\\n\\tm_len = src ? strlen(src) : 0;\\n\\treturn this;\\n}\"}]}}")[os.environ["ITEM"]]
+          cfg=json.loads("{\"fog-getter-refresh\":{\"name\":\"DX8Caps::Is_Fog_Allowed\",\"rva\":\"0x00137520\",\"own_pr\":1050,\"old_head\":\"5811b7f3dc58ef1c1fa9cb169d339e52b704f31c\",\"old_branch\":\"cod/run16-20261129\",\"deps\":[],\"ops\":[{\"path\":\"include/WW3D2/DX8Caps.h\"},{\"path\":\"src/unk/O00137510.cpp\"}]},\"permanent-map-reveal\":{\"name\":\"ShroudManagerImpl::RevealMapForPlayerPermanently\",\"rva\":\"0x0073B410\",\"deps\":[\"include/Common/PlayerList.h\",\"include/Common/Region3D.h\",\"src/Code/Libraries/Source/shroudmanager/shroudmanager_impl.cpp\"],\"ops\":[{\"path\":\"include/shroudmanager/ShroudManagerImpl.h\",\"old\":\"\\tvoid ShroudIfFogged(ShroudManagerImpl *manager, Int playerIndex);\",\"replacement\":\"\\tvoid AddLooker(ShroudManagerImpl *manager, Int playerIndex);\\n\\tvoid ShroudIfFogged(ShroudManagerImpl *manager, Int playerIndex);\"},{\"path\":\"src/Code/Libraries/Source/shroudmanager/shroudmanager_data.cpp\",\"marker\":\"0x0073B410\",\"body\":\"void ShroudManagerImpl::RevealMapForPlayerPermanently(Int playerIndex)\\n{\\n\\tif (playerIndex < 0 || playerIndex >= MAX_PLAYER_COUNT)\\n\\t\\treturn;\\n\\tShroudManagerCell *end = m_cells + m_cellsHigh * m_cellsWide;\\n\\tfor (ShroudManagerCell *cell = m_cells; cell != end; ++cell)\\n\\t\\tcell->AddLooker(this, playerIndex);\\n}\"}]}}")[os.environ["ITEM"]]
           assert cfg["rva"]==os.environ["TARGET_RVA"]
           rva=int(cfg["rva"],16)
           files=sorted({op["path"] for op in cfg["ops"]})
           all_paths=files+cfg["deps"]
           prs=json.loads(subprocess.check_output(["gh","api","--paginate","--slurp","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True))
+          if cfg.get("own_pr"):
+              own=[pr for page in prs for pr in page if pr["number"]==cfg["own_pr"]]
+              if len(own)!=1 or own[0]["head"]["sha"]!=cfg["old_head"] or own[0]["head"]["ref"]!=cfg["old_branch"] or own[0]["head"]["repo"]["full_name"]!="raisinbran/BFME2-Rebuild":
+                  raise SystemExit("Existing PR head changed; withhold")
           for page in prs:
               for pr in page:
+                  if pr["number"]==cfg.get("own_pr"):
+                      continue
                   words=pr["title"]+"\n"+(pr.get("body") or "")
                   addresses={int(x,16) for x in re.findall(r"\b0x([0-9a-fA-F]{5,8})\b",words)}
                   claimed=set(re.findall(r"(?im)^Claim:\s*((?:src|include)/[^\s]+)",words))
@@ -313,4 +337,4 @@ jobs:
               raise SystemExit("NOT PUBLISHED: privacy pre-push check failed")
           print("VERIFIED TARGET MATCH; source and compiler gates pass; privacy pre-push check passes")
           PY
-          git push origin "HEAD:refs/heads/cloud-verified/new-$ITEM-a63ebadc"
+          git push origin "HEAD:refs/heads/cloud-verified/new-$ITEM-2d1a75fb"
