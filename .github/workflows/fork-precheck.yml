@@ -1,7 +1,7 @@
-name: "Next recovery discovery on refreshed main"
+name: "Recovery wave 14: unclaimed free-function evidence"
 on:
   push:
-    branches: [cloud-precheck/discovery-next-20261207]
+    branches: [cloud-precheck/free-function-wave14-20261207]
 permissions:
   contents: read
   pull-requests: read
@@ -22,159 +22,121 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --quiet https://github.com/Open-BFME/BFME2-Rebuild.git main
-          git merge-base --is-ancestor e15819e51720aa964c489f96ffce472db2f9d9e5 FETCH_HEAD
-          git checkout --detach e15819e51720aa964c489f96ffce472db2f9d9e5
-          test "$(git rev-parse HEAD)" = 'e15819e51720aa964c489f96ffce472db2f9d9e5'
+          git merge-base --is-ancestor 416d05a693794f37daf7ddbc7b16998f79a60b05 FETCH_HEAD
+          git checkout --detach 416d05a693794f37daf7ddbc7b16998f79a60b05
+          test "$(git rev-parse HEAD)" = '416d05a693794f37daf7ddbc7b16998f79a60b05'
           python3 - <<'PY'
-          import pathlib, re, struct, subprocess, json, collections, os
-          b=pathlib.Path("baseline/game.dat").read_bytes()
-          pe=struct.unpack_from("<I",b,0x3c)[0]
-          assert b[pe:pe+4]==b"PE\0\0"
-          ns=struct.unpack_from("<H",b,pe+6)[0]
-          opt=pe+24
-          assert struct.unpack_from("<H",b,opt)[0]==0x10b
-          ib=struct.unpack_from("<I",b,opt+28)[0]
-          hdr=opt+struct.unpack_from("<H",b,pe+20)[0]
-          sections=[]
-          for i in range(ns):
-              n,vs,va,sz,off,_,_,_,_,ch=struct.unpack_from("<8sIIIIIIHHI",b,hdr+40*i)
-              sections.append((va,sz,off,ch))
-          def read(rva,n):
-              for va,sz,off,ch in sections:
-                  if ch&0x20000000 and va<=rva and rva+n<=va+sz:
-                      return b[off+rva-va:off+rva-va+n]
-              return b""
-          # Live claims, including other contributors; fail closed on API failure.
-          claimed={0x000A6120,0x00420B55,0x00547A77,0x004BD8A2,0x00187660,0x004E9353,0x006BD470,0x000D004C,0x00252E0B,0x00041D97,0x001F5B79}
-          pr_count=0
-          response=subprocess.check_output(["gh","api","--paginate","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True)
-          decoder=json.JSONDecoder()
-          while response.strip():
-              response=response.lstrip()
-              page,end=decoder.raw_decode(response)
-              response=response[end:]
-              for pr in page:
-                  pr_count+=1
-                  title=pr["title"]+" "+(pr.get("body") or "")
-                  for m in re.finditer(r"\b0x([0-9a-fA-F]{5,8})\b",title):
-                      claimed.add(int(m[1],16))
-                  for m in re.finditer(r"\b([A-Za-z_]\w*)::([A-Za-z_]\w*)\b",title):
-                      claimed.add(m[1]+"::"+m[2])
-                  for m in re.finditer(r"(?im)^Claim:\s*(src/[^ \r\n]+)",title):
-                      claimed.add(m[1])
-          headers={}
-          for p in pathlib.Path("include").rglob("*.h"):
-              if "Draft" not in p.parts:
-                  headers[str(p)]=p.read_text(errors="replace")
-          # Whole-repo source inventory prevents stale worklist duplicates.
-          sources={}
-          for p in pathlib.Path("src").rglob("*.cpp"):
-              if not str(p).startswith(("src/Code/Tools/","src/stlport-","src/gamespy-sdk/")):
-                  sources[str(p)]=p.read_text(errors="replace")
-          source_definitions=set(re.findall(r"\b([A-Za-z_]\w*::[A-Za-z_]\w*)\s*\(", "\n".join(list(sources.values())+list(headers.values()))))
-          by_class=collections.defaultdict(list)
-          for hp,h in headers.items():
-              for m in re.finditer(r"\b(?:class|struct)\s+([A-Za-z_]\w*)\s*(?:[:{]|\r?\n\s*[:{])",h):
-                  by_class[m[1]].append(hp)
-          candidates=[]
-          marker=re.compile(r"(?m)^// FUNCTION: BFME2 0x([0-9a-fA-F]+) size=(\d+) name=(\S+)[^\r\n]*")
-          missing=0
+          import collections, json, pathlib, re, struct, subprocess
+          from pathlib import Path
+          # Scope: declared, non-placeholder free functions rather than previously screened member-method families.
+          old={0x000A6120,0x00420B55,0x00547A77,0x004BD8A2,0x00187660,0x004E9353,0x006BD470,0x000D004C,0x00252E0B,0x00041D97,0x001F5B79,0x00252D2A,0x006E0020,0x00483C1A,0x0049AC5F,0x00109D3A,0x000B44F0,0x000B3F84}
+          pages=json.loads(subprocess.check_output(["gh","api","--paginate","--slurp","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True))
+          prs=[pr for page in pages for pr in page]
+          claims="\n".join(pr["title"]+"\n"+(pr.get("body") or "") for pr in prs)
+          claimed_addrs={int(x,16) for x in re.findall(r"\b0x([0-9A-Fa-f]{5,8})\b",claims)}
+          claimed_paths=set(re.findall(r"(?im)^Claim:\s*(src/[^\s]+)",claims))
+          sources={str(p):p.read_text(errors="replace") for p in Path("src").rglob("*.cpp") if not str(p).startswith(("src/Code/Tools/","src/stlport-","src/gamespy-sdk/","src/fesl/"))}
+          headers={str(p):p.read_text(errors="replace") for p in Path("include").rglob("*.h") if "Draft" not in p.parts}
+          row_re=re.compile(r"(?m)^// FUNCTION: BFME2 (0x[0-9A-Fa-f]+) size=(\d+) name=(\S+)[^\r\n]*\r?\n")
+          names=collections.defaultdict(set)
+          missing=[]
+          definitions=collections.Counter()
           for path,s in sources.items():
-              if path in claimed: continue
-              for m in marker.finditer(s):
-                  rva,size,name=int(m[1],16),int(m[2]),m[3]
-                  if not 4<=size<=100 or rva in claimed: continue
-                  nm=re.match(r"\?([A-Za-z_]\w*)@([A-Za-z_]\w*)@@",name)
-                  if not nm: continue
-                  method,cls=nm.groups()
-                  if cls.startswith(("Rva","Gen_","Bfme")) or method.lower().startswith(("rva","slot","vslot","pslot")): continue
-                  ident=cls+"::"+method
-                  if ident in claimed: continue
-                  tail=s[m.end():]
-                  next_text=re.sub(r"^\s*","",tail,count=1)
-                  if next_text and not next_text.startswith("// FUNCTION:"): continue
-                  if ident in source_definitions: continue
-                  missing+=1
-                  # Restrict to already declared methods. Avoid conjectural placeholder classes and new headers.
-                  hs=[]
-                  for hp in set(by_class.get(cls,[])):
-                      h=headers[hp]
-                      if not re.search(r"\b"+re.escape(method)+r"\s*\(",h): continue
-                      for i,line in enumerate(h.splitlines()):
-                          if re.search(r"\b"+re.escape(method)+r"\s*\(",line) and len(line.strip())<230 and ";" in line and "{" not in line and not line.lstrip().startswith("//"):
-                              declaration=line.split("//",1)[0].strip()
-                              if re.search(r"\)\s*(?:const\s*)?(?:=\s*(?:0|default|delete)\s*)?;",declaration) and not re.search(r"=\s*(?:0|default|delete)\s*;",declaration):
-                                  hs.append((hp,i+1,declaration))
-                  # Conservative skip: any same-name inline implementation in associated headers.
-                  if any(re.search(r"\b"+re.escape(method)+r"\s*\([^;{}]*\)\s*(?:const\s*)?(?:override\s*)?\{",headers[hp]) for hp in by_class.get(cls,[])):
-                      continue
-                  if not hs: continue
-                  data=read(rva,size)
-                  if len(data)!=size: continue
-                  # Favor tiny straightforward bodies and existing headers that are already included.
-                  score=100-size+min(12,len(data))
-                  if any(hp.removeprefix("include/") in s for hp,_,_ in hs): score+=40
-                  if any(x in method.lower() for x in ("get","set","is","has","clear","reset","count","empty")): score+=12
-                  if any(hp.endswith("/"+cls+".h") for hp,_,_ in hs): score+=10
-                  candidates.append((score,rva,size,ident,path,hs))
-          # Read-only evidence for literal returns and field accessors, including
-          # accepted names added since the original generated marker.
-          aliases=collections.defaultdict(set)
-          for p in pathlib.Path("expected").rglob("*.json"):
-              try:
-                  j=json.loads(p.read_text())
-                  for row in j.get("rows",[]):
-                      r=int(row["rva"],16) if isinstance(row["rva"],str) else row["rva"]
-                      aliases[r].update(row.get("accepted_names",[]))
-                      if row.get("name"): aliases[r].add(row["name"])
-              except (KeyError, ValueError, OSError, TypeError): continue
-          for path,s in sources.items():
-              if path in claimed: continue
-              for m in marker.finditer(s):
-                  rva,size=int(m[1],16),int(m[2])
-                  if size>28 or size<3 or rva in claimed: continue
+              for m in row_re.finditer(s):
+                  addr,size,name=int(m[1],16),int(m[2]),m[3]
+                  names[addr].add(name)
                   tail=s[m.end():].lstrip()
-                  if tail and not tail.startswith("// FUNCTION:"): continue
-                  data=read(rva,size)
-                  if len(data)!=size: continue
-                  # Consider only simple straight-line member access, not guessed placeholders.
-                  if not (data[-1:]==b"\xc3" or data[-3:-2]==b"\xc2"): continue
-                  for name in {m[3]}|aliases.get(rva,set()):
-                      nm=re.match(r"\?([A-Za-z_]\w*)@([A-Za-z_]\w*)@@",name)
-                      if not nm: continue
-                      method,cls=nm.groups()
-                      if cls.startswith(("Rva","Gen_","Bfme")) or method.lower().startswith(("rva","slot","vslot","pslot")): continue
-                      ident=cls+"::"+method
-                      if ident in claimed or ident in source_definitions: continue
-                      for hp in set(by_class.get(cls,[])):
-                          h=headers[hp]
-                          # Exclude an inline body anywhere in this header.
-                          if re.search(r"\b"+re.escape(method)+r"\s*\([^;{}]*\)\s*(?:const\s*)?(?:override\s*)?\{",h): continue
-                          dec=[]
-                          for line in h.splitlines():
-                              code=line.split("//",1)[0].strip()
-                              if re.search(r"\b"+re.escape(method)+r"\s*\(",code) and re.search(r"\)\s*(?:const\s*)?;",code) and "{" not in code and not code.startswith(("return","//")):
-                                  dec.append(code)
-                          if not dec: continue
-                          candidates.append((1000-size,rva,size,ident,path,[(hp,0,dec[0])]))
-          candidates.sort(key=lambda x:(-x[0],x[1]))
+                  if not tail or tail.startswith("// FUNCTION:"):
+                      missing.append((addr,size,name,path))
+              # A qualified function must never be mistaken for an unimplemented global.
+              for m in re.finditer(r"(?m)^\s*(?:static\s+|inline\s+|extern\s+)*[A-Za-z_][\w \t:*&<>]*[ \t*&]([A-Za-z_]\w*)\s*\([^;{}]*\)\s*(?:const\s*)?\{",s):
+                  definitions[m[1]]+=1
+          for p in Path("expected").rglob("*.json"):
+              try:
+                  for row in json.loads(p.read_text()).get("rows",[]):
+                      addr=int(row["rva"],16) if isinstance(row["rva"],str) else row["rva"]
+                      names[addr].update(row.get("accepted_names") or [])
+                      if row.get("name"): names[addr].add(row["name"])
+              except (OSError,ValueError,KeyError,TypeError): pass
+          decls=collections.defaultdict(list)
+          for hp,h in headers.items():
+              for line in h.splitlines():
+                  code=line.split("//",1)[0].strip()
+                  m=re.fullmatch(r"(?:extern\s+)?(?:[A-Za-z_][\w:<>]*[\s*&]+)+([A-Za-z_]\w*)\s*\([^;{}]*\)\s*;",code)
+                  if m and not re.search(r"\b(?:virtual|static|typedef|friend|return|operator)\b",code):
+                      decls[m[1]].append((hp,code))
+          image=Path("baseline/game.dat").read_bytes()
+          u16=lambda n:struct.unpack_from("<H",image,n)[0]
+          u32=lambda n:struct.unpack_from("<I",image,n)[0]
+          pe=u32(0x3c)
+          assert image[pe:pe+4]==b"PE\0\0" and u16(pe+24)==0x10b
+          ib=u32(pe+24+28)
+          assert ib==0x400000
+          sections=[]
+          for k in range(u16(pe+6)):
+              q=pe+24+u16(pe+20)+40*k
+              sections.append((u32(q+12),u32(q+16),u32(q+20)))
+          def readva(va,n):
+              rva=va-ib
+              for start,size,off in sections:
+                  if start<=rva and rva+n<=start+size:
+                      return image[off+rva-start:off+rva-start+n]
+              return b""
+          def ops(rva,n):
+              data=subprocess.check_output(["objdump","-d","-M","intel","--start-address="+hex(ib+rva),"--stop-address="+hex(ib+rva+n),"baseline/game.dat"],text=True)
+              return [p[-1].strip() for l in data.splitlines() if len(p:=l.split("\t"))>=3 and re.match(r"\s*[0-9a-f]+:\s*$",p[0])]
+          def summarize(rva,n):
+              rows=ops(rva,n)
+              callees=[]
+              field_refs=[]
+              constant_refs=[]
+              for row in rows:
+                  m=re.match(r"(call|jmp)\s+(0x[0-9a-f]+)\b",row,re.I)
+                  if m:
+                      addr=int(m[2],16)-ib
+                      if not rva<=addr<rva+n:
+                          callees.append(f"{m[1]} 0x{addr:08X}: {', '.join(sorted(names.get(addr,set()))[:2]) or 'unidentified'}")
+                  for ref in re.findall(r"\[([a-z]{2,3})\+0x([0-9a-f]+)\]",row,re.I):
+                      if ref[0] not in ("esp","ebp"):
+                          field_refs.append(ref[0]+"+"+hex(int(ref[1],16)))
+                  for value in re.findall(r"(?<![+\w])0x([0-9a-f]{6,8})\b",row,re.I):
+                      va=int(value,16)
+                      if ib<=va and not ib+rva<=va<ib+rva+n and readva(va,1):
+                          constant_refs.append(hex(va))
+              return {"instruction_count":len(rows),"operations":dict(collections.Counter(row.split()[0] for row in rows if row)),"callee_identities":callees,"member_offsets":list(dict.fromkeys(field_refs)),"image_references":list(dict.fromkeys(constant_refs))[:8]}
+          candidates=[]
+          rejected=collections.Counter()
           seen=set()
-          printed=0
-          for score,rva,size,ident,path,hs in candidates:
-              if (rva,ident) in seen: continue
-              seen.add((rva,ident))
-              if size>100: continue
-              cmd=["objdump","-d","-M","intel",f"--start-address=0x{ib+rva:x}",f"--stop-address=0x{ib+rva+size:x}","baseline/game.dat"]
-              dis=subprocess.check_output(cmd,text=True,errors="replace")
-              ins=[]
-              for line in dis.splitlines():
-                  parts=line.split("\t")
-                  if len(parts)>=3 and re.match(r"\s*[0-9a-f]+:\s*$",parts[0]):
-                      op=parts[-1].strip()
-                      if op: ins.append(op)
-              if len(ins)>24: continue
-              print(f"SMALL {rva:08X} {size} {ident} | {path} | {hs[0][0]} | {hs[0][2]} | "+" ; ".join(ins))
-              printed+=1
-              if printed>=150: break
-          print("SMALL COUNT",printed,"candidate identities",len(candidates))
+          for rva,n,marker,path in missing:
+              if not 4<=n<=120 or rva in old or rva in claimed_addrs or rva+ib in claimed_addrs or path in claimed_paths:
+                  continue
+              for symbol in sorted({marker}|names.get(rva,set())):
+                  m=re.fullmatch(r"\?([A-Za-z_]\w*)@@Y[A-Z]\S+",symbol)
+                  if not m: continue
+                  name=m[1]
+                  if re.match(r"(?:rva|sub_|gen_|bfme|vslot|pslot|j_)",name,re.I):
+                      continue
+                  if (rva,name) in seen: continue
+                  seen.add((rva,name))
+                  if definitions[name] or re.search(r"\b"+re.escape(name)+r"\b",claims):
+                      rejected["claimed or defined"]+=1
+                      continue
+                  ds=decls[name]
+                  if len(ds)!=1:
+                      rejected["no unique declaration"]+=1
+                      continue
+                  hp,decl=ds[0]
+                  # Header must be present in the owning TU or expose a directly declared function.
+                  if re.search(r"\b"+re.escape(name)+r"\s*\([^;{}]*\)\s*\{",headers[hp]):
+                      continue
+                  candidates.append((rva,n,name,path,hp,decl))
+          candidates.sort(key=lambda x:(x[1],x[0]))
+          print("OPEN CLAIMS",len(prs),"DECLARED FREE FUNCTION CANDIDATES",len(candidates),"EXCLUDED",dict(rejected))
+          for rva,n,name,path,hp,decl in candidates[:45]:
+              result=summarize(rva,n)
+              if result["instruction_count"]<=32:
+                  print("CANDIDATE",json.dumps({"rva":f"0x{rva:08X}","bytes":n,"name":name,"source":path,"header":hp,"declaration":decl,"evidence":result},separators=(",",":")))
+          # New evidence for the two missing geometry callbacks, not a repeated field-table compile.
+          for rva,n in [(0x006BD360,16),(0x006BFEE0,105),(0x006BFF50,223)]:
+              print("GEOMETRY EVIDENCE",json.dumps({"rva":f"0x{rva:08X}","name":sorted(names.get(rva,set()))[:2],"evidence":summarize(rva,n)},separators=(",",":")))
           PY
