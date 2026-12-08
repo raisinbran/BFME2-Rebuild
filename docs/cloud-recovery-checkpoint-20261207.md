@@ -133,3 +133,34 @@ Pinned upstream main: `89204365df556d3bc12c2de34eaaa32e0a8c0c38`. The following 
 - #931 and #1049: requested supported failed-job retries for runs 48055012182 and 47791022379; both explicitly denied HTTP 403. Upstream Actions write access required. [Maintainer escalation updated](https://github.com/Open-BFME/BFME2-Rebuild/issues/2052#issuecomment-7528154701). These are protected-check infrastructure/evidence problems, not measured source mismatch.
  
 Both workflow refs and this checkpoint update use automated pre-ref privacy and integrity validation. Candidate workflow repeats the privacy check before publishing any verified source ref. No protected source settings, ledger, gates or upstream merge policies changed. Codex usage: 0%. Next: consume remaining wave 25 exact compiler result; publish only a full regression-free gain; follow issues #2112, #2157, #2158, #2052 and continue unclaimed typed targets with new evidence.
+
+## Continuation: waves 27–29 — 2026-12-08
+
+Current pinned upstream main: `49ecb7d2461f2cad1d83ad154fe65a639bf91421`.
+
+### Verified and published
+
+- Wave 25 Object::getPlanarDirectionTo (0x002654FC): [completed compiler report](https://github.com/raisinbran/BFME2-Rebuild/actions/runs/48139344724/job/147736363311), exact head `855a3de21d535f1b1e0eaaf2841e93183606b212`, base `89204365df556d3bc12c2de34eaaa32e0a8c0c38`. G1–G8 pass, one gained MATCH (24 bytes), 407 affected TUs, zero lost credit/proof/verified rows, zero new source gates or compiler errors. Verified candidate published under the fork privacy gate. Rechecked 206 live open claims and four intervening upstream source-file changes, none touching the target or direct dependencies. Opened ready [upstream PR #2159](https://github.com/Open-BFME/BFME2-Rebuild/pull/2159) with maintainer edits enabled. Exact-head status at checkpoint: BFME II / source rules: success; BFME II / Admission: success. Protected wide Boat/header verification remains required; no merge performed.
+
+### Wave 27 — prospective center-vector helper
+
+- The 47-byte helper Object::Get2DCenterVectorTo (0x0026382B) subtracts the object's cached x/y from the input position, writes x/y and zero z. Retail uses SSE; the canonical declaration is supplied by #2159, so test incrementally against that exact prospective base, not an overlapping upstream submission.
+- [Initial experiment](https://github.com/raisinbran/BFME2-Rebuild/actions/runs/48150420305) stopped before compilation because the broad live-claim scanner counted the helper RVA cited as evidence in #2159 as a competing claim. This was a screening false positive, not a compiler verdict. Corrected only the read-only prospective test to exclude #2159 when its head equals the pinned base. No other claim check or protected gate was relaxed; this workflow cannot publish a source ref.
+- [Corrected run](https://github.com/raisinbran/BFME2-Rebuild/actions/runs/48150771354), workflow head `8530a273e012107a3b062e986cbb32062f2e1612`: object-center-vector (0x0026382B): in_progress; Run gate.py + VC++ 7.1 precheck.py. After #2159 lands, refresh main, live claims and full affected-TU verification before any separate helper PR. If the compiler emits x87 rather than SSE, collect profile evidence rather than alter protected flags.
+
+### Wave 28 — new constructor and destructor discovery
+
+[Completed scan](https://github.com/raisinbran/BFME2-Rebuild/actions/runs/48150640563/job/147776511894), workflow head `7c79f7ceef25049b82d483fbfe8b2e105aa7e20e`: 207 open PRs screened, 34 prior addresses excluded, 82 declared missing special members, 16 candidates with explicit typed-member witnesses. This is a new search lane, not a repeat of the compact delegate scan.
+- Selected four for wave 29 (below). W3DSailModelDraw and W3DHordeModelDraw need the missing interface at base +0x10 recovered first. AttributeModifierUpgradeModuleData and DoCommandUpgradeModuleData need evidence for the out-of-line UpgradeModuleData ctor at 0x00253487, whose current declaration is implicit. WeaponOCLNugget has an untyped +0x128 member. AnimationSoundClientBehaviorModuleData has an unrecovered tree field, and FakePathfindPortalBehaviour has unrecovered interface subobjects. Do not initialize byte-array stand-ins merely to match retail. Other candidates remain subject to individual ownership, layout and claim review.
+- The previous compact-candidate review also found several mismatches between existing canonical layouts/signatures and retail: Weapon::setMaxShotCount (retail +0x30 versus named maxShotCount +0x34), WeaponTemplate::getProjectileExhaust (retail +0xA8 versus declared +0x94), and RadialWindowController::PositionButton (two integer GameWindow callees versus the current float Coord2D parameter declarations in the base and Apt override). Withhold until the actual owner/type/argument evidence is reconciled. GenericNode::Unlink is already defined inline; do not duplicate it.
+
+### Wave 29 — four isolated source-only constructor experiments
+
+[Run 48151021826](https://github.com/raisinbran/BFME2-Rebuild/actions/runs/48151021826), workflow head `7e6235e044cf6e3a89fa0bf522bb519bdb8b9e6b`, pinned main above:
+- StopSpecialPower::StopSpecialPower (0x004C676C, 46 bytes): typed SpecialPowerModule base and null cached module pointer at +0x34.
+- DamageFieldNugget::DamageFieldNugget (0x00509522, 38 bytes): canonical WeaponEffectNugget base, default AsciiString construction and zero typed weapon pointer/duration.
+- TaintManagerImpl::TaintManagerImpl (0x006C1490, 102 bytes): zero extent endpoints, dimensions/cell pointer/callback, cell size 1, existing typed _ReallocCells call.
+- UpdateModule::UpdateModule (0x00253390, 61 bytes): verified BehaviorModule/UpdateModuleInterface base layout; initialize the three existing typed fields to 0, -1, -1.
+- Status at checkpoint: stop-special-power-ctor (0x004C676C): in_progress; Install Wine (32-bit) for cl.exe 13.10.3077; update-module-ctor (0x00253390): in_progress; Install Wine (32-bit) for cl.exe 13.10.3077; taint-manager-ctor (0x006C1490): in_progress; Install Wine (32-bit) for cl.exe 13.10.3077; damage-field-ctor (0x00509522): in_progress; Install Wine (32-bit) for cl.exe 13.10.3077. Each isolated candidate must pass all source gates, exact target MATCH, full regression comparison, live claim recheck and automated privacy validation before its verified fork ref can be published. No ready PR on a partial verdict.
+
+Existing protected holds #1050/#2109/#2113/#931/#1049 and issues #2112/#2157/#2158/#2052 have no material change. No repeated denied upstream retries; no protected edits. Workflow and checkpoint refs passed automated author/committer, message, and content checks before ref publication. Codex usage: 0%. Next: consume exact wave 27/29 compiler reports, submit only independently verified unclaimed candidates, continue the special-member list with canonical typed dependencies.
