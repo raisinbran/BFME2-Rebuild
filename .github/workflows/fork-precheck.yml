@@ -1,8 +1,8 @@
-name: "Recovery wave 7: Apt clip-stack cleanup"
+name: "Recovery wave 15: four retail-backed free functions"
 on:
   push:
     branches:
-      - cloud-precheck/typed-wave7-20261207
+      - cloud-precheck/free-function-verify-wave15-20261207
 permissions: {}
 jobs:
   precheck:
@@ -17,10 +17,16 @@ jobs:
       max-parallel: 6
       matrix:
         include:
-          - item: 'apt-clip-stack-shutdown'
-            rva: '0x006E0020'
+          - item: 'asin-wrapper'
+            rva: '0x00711AC0'
+          - item: 'string-duplicate'
+            rva: '0x00619880'
+          - item: 'radio-group-setter'
+            rva: '0x003277BC'
+          - item: 'text-entry-selection'
+            rva: '0x00444016'
     env:
-      BASE: 'e15819e51720aa964c489f96ffce472db2f9d9e5'
+      BASE: '416d05a693794f37daf7ddbc7b16998f79a60b05'
       ITEM: ${{ matrix.item }}
       TARGET_RVA: ${{ matrix.rva }}
     steps:
@@ -44,42 +50,106 @@ jobs:
           git checkout --detach "$BASE"
           git branch -f main "$BASE"
           python3 - <<'PY'
-          import json, os, pathlib, re
-          changes=json.loads("{\"apt-clip-stack-shutdown\":[{\"path\":\"src/unk/G006E0020.cpp\",\"include\":\"#include \\\"Apt/AptMath.h\\\"\"},{\"path\":\"src/unk/G006E0020.cpp\",\"include\":\"#include \\\"Apt/DogmaAllocator.h\\\"\"},{\"path\":\"src/unk/G006E0020.cpp\",\"marker\":\"0x006E0020\",\"body\":\"void AptMath::ClipStackShutdown()\\n{\\n    if (m_pClipStack)\\n    {\\n        g_pDogmaPoolManager->freeBlock(m_pClipStackBlock, m_nStackCapacity * sizeof(ClipTransform_t) + 0x10);\\n        m_pClipStack = 0;\\n    }\\n}\"}]}")
-          import subprocess
-          prs = json.loads(subprocess.check_output(["gh","api","--paginate","--slurp","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True))
+          import json, os, pathlib, re, subprocess
+          choices=json.loads("{\"asin-wrapper\":{\"rva\":\"0x00711AC0\",\"name\":\"ASin\",\"cpp\":\"src/unk/G00711AC0.cpp\",\"header\":\"include/Lib/trig.h\",\"incs\":[\"Lib/trig.h\",\"<math.h>\"],\"body\":\"Real ASin(Real x)\\n{\\n\\treturn asinf(x);\\n}\"},\"string-duplicate\":{\"rva\":\"0x00619880\",\"name\":\"nstrdup\",\"cpp\":\"src/unk/G00619880.cpp\",\"header\":\"include/WWLib/nstrdup.h\",\"incs\":[\"WWLib/nstrdup.h\",\"<string.h>\"],\"body\":\"char *nstrdup(const char *str)\\n{\\n\\tif (str == NULL)\\n\\t\\treturn NULL;\\n\\tchar *copy = new char[strlen(str) + 1];\\n\\tstrcpy(copy, str);\\n\\treturn copy;\\n}\"},\"radio-group-setter\":{\"rva\":\"0x003277BC\",\"name\":\"GadgetRadioSetGroup\",\"cpp\":\"src/unk/G00327630.cpp\",\"header\":\"include/GameClient/GadgetRadioButton.h\",\"incs\":[],\"body\":\"\"},\"text-entry-selection\":{\"rva\":\"0x00444016\",\"name\":\"GadgetTextEntryHasSelection\",\"cpp\":\"src/Code/GameEngine/Source/GameClient/Gui/GUICallbacks/Apt/AptLanLobby.cpp\",\"header\":\"include/GameClient/GadgetTextEntry.h\",\"incs\":[],\"body\":\"\"}}")
+          cfg=choices[os.environ["ITEM"]]
+          rva=int(cfg["rva"],16)
+          assert cfg["rva"]==os.environ["TARGET_RVA"]
+          path=pathlib.Path(cfg["cpp"])
+          header=pathlib.Path(cfg["header"])
+          if not path.is_file() or not header.is_file():
+              raise SystemExit("Existing source or header missing")
+          prs=json.loads(subprocess.check_output(["gh","api","--paginate","--slurp","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True))
           for page in prs:
               for pr in page:
-                  words=(str(pr.get("title",""))+"\n"+str(pr.get("body",""))).lower()
-                  if "clipstackshutdown" in words or "006e0020" in words or "0x6e0020" in words:
-                      raise SystemExit("Target already claimed by PR "+str(pr["number"]))
-          for op in changes[os.environ["ITEM"]]:
-              p=pathlib.Path(op["path"])
-              raw=p.read_bytes()
-              nl=b"\r\n" if b"\r\n" in raw else b"\n"
-              def enc(s):
-                  return s.encode("utf-8").replace(b"\n",nl)
-              if "include" in op:
-                  addition=enc(op["include"])
-                  if addition not in raw:
-                      first=raw.index(b"// FUNCTION: BFME2 ")
-                      raw=raw[:first]+addition+nl+raw[first:]
-              elif "marker" in op:
-                  pattern=rb"(?m)^// FUNCTION: BFME2 "+op["marker"].encode()+rb" [^\r\n]*\r?\n"
-                  found=list(re.finditer(pattern,raw))
-                  if len(found)!=1 or enc(op["body"]) in raw:
-                      raise SystemExit("Ambiguous or already implemented target: "+str(p))
-                  pos=found[0].end()
-                  tail=raw[pos:].lstrip()
-                  if tail and not tail.startswith(b"// FUNCTION: BFME2 "):
-                      raise SystemExit("Target is not blank: "+str(p))
-                  raw=raw[:pos]+enc(op["body"])+nl+raw[pos:]
-              else:
-                  old=enc(op["old"])
-                  if raw.count(old)!=1:
-                      raise SystemExit("Ambiguous exact source anchor: "+str(p))
-                  raw=raw.replace(old,enc(op["replacement"]),1)
-              p.write_bytes(raw)
+                  words=pr["title"]+"\n"+(pr.get("body") or "")
+                  addresses={int(x,16) for x in re.findall(r"\b0x([0-9a-fA-F]{5,8})\b",words)}
+                  if rva in addresses or rva+0x400000 in addresses or re.search(r"\b"+re.escape(cfg["name"])+r"\b",words,re.I) or cfg["cpp"] in re.findall(r"(?im)^Claim:\s*(src/[^\s]+)",words):
+                      raise SystemExit("Already claimed by PR "+str(pr["number"]))
+          def ins(addr,n):
+              raw=subprocess.check_output(["objdump","-d","-M","intel","--start-address="+hex(0x400000+addr),"--stop-address="+hex(0x400000+addr+n),"baseline/game.dat"],text=True)
+              return [parts[-1].strip() for row in raw.splitlines() if len(parts:=row.split("\t"))>=3 and re.match(r"\s*[0-9a-f]+:\s*$",parts[0])]
+          def called(rows):
+              return [int(m[1],16) for line in rows if (m:=re.match(r"call\s+(0x[0-9a-f]+)\b",line,re.I))]
+          if cfg["name"]=="ASin":
+              rows=ins(rva,10)
+              if [x.split()[0] for x in rows]!=["fld","call","ret"] or called(rows)!=[0xA298B6]:
+                  raise SystemExit("EVIDENCE HOLD: inverse sine wrapper differs")
+          elif cfg["name"]=="nstrdup":
+              rows=ins(rva,68)
+              if called(rows)!=[0xAC4C30] or sum(x.startswith("ret") for x in rows)!=2 or sum(x.startswith("test") for x in rows)!=3:
+                  raise SystemExit("EVIDENCE HOLD: string duplication pattern differs")
+          elif cfg["name"]=="GadgetRadioSetGroup":
+              rows=ins(rva,23)
+              if called(rows)!=[0x9C4ACD]:
+                  raise SystemExit("EVIDENCE HOLD: user-data getter differs")
+              # Resolve both parameter-to-member assignments from exact stack loads and stores.
+              assignments={}
+              regs={}
+              for line in rows:
+                  m=re.fullmatch(r"mov\s+([a-z]{3}),DWORD PTR \[esp\+0x([0-9a-f]+)\]",line)
+                  if m:
+                      regs[m[1]]=int(m[2],16)
+                  m=re.fullmatch(r"mov\s+DWORD PTR \[eax(?:\+0x([0-9a-f]+))?\],([a-z]{3})",line)
+                  if m:
+                      if m[2] not in regs:
+                          raise SystemExit("EVIDENCE HOLD: radio argument load unresolved")
+                      assignments[int(m[1] or "0",16)]=regs[m[2]]
+              if set(assignments)!={0,4} or set(assignments.values())!={8,12}:
+                  raise SystemExit("EVIDENCE HOLD: unexpected radio data layout")
+              params={8:"first",12:"second"}
+              statements=[]
+              # Dict insertion order matches the retail store order.
+              for offset,stack in assignments.items():
+                  field={0:"m_unk0x00",4:"m_group"}[offset]
+                  statements.append("\tdata->"+field+" = "+params[stack]+";")
+              cfg["body"]="void GadgetRadioSetGroup(GameWindow *window, int first, int second)\n{\n\tRadioButtonData *data = static_cast<RadioButtonData *>(window->winGetUserData());\n"+"\n".join(statements)+"\n}"
+              print("Radio group setter: two typed 32-bit member stores, both parameter identities resolved")
+          elif cfg["name"]=="GadgetTextEntryHasSelection":
+              rows=ins(rva,25)
+              if called(rows)!=[0x9C4ACD] or not any(x.startswith("setne") for x in rows):
+                  raise SystemExit("EVIDENCE HOLD: selection comparison differs")
+              offset_regs={}
+              first=None
+              second=None
+              for line in rows:
+                  m=re.fullmatch(r"mov(?:zx)?\s+([a-z]{2,3}),WORD PTR \[eax\+0x([0-9a-f]+)\]",line)
+                  if m:
+                      offset_regs[m[1]]=int(m[2],16)
+                      # Link the 32- and 16-bit register spellings.
+                      if m[1].startswith("e"): offset_regs[m[1][1:]]=int(m[2],16)
+                  m=re.fullmatch(r"cmp\s+([a-z]{2,3}),WORD PTR \[eax\+0x([0-9a-f]+)\]",line)
+                  if m and m[1] in offset_regs:
+                      first,second=offset_regs[m[1]],int(m[2],16)
+                  m=re.fullmatch(r"cmp\s+WORD PTR \[eax\+0x([0-9a-f]+)\],([a-z]{2,3})",line)
+                  if m and m[2] in offset_regs:
+                      first,second=int(m[1],16),offset_regs[m[2]]
+              if {first,second}!={0x1c,0x1e}:
+                  raise SystemExit("EVIDENCE HOLD: selection member order unresolved")
+              fields={0x1c:"m_charPos",0x1e:"m_conCharPos"}
+              cfg["body"]="bool GadgetTextEntryHasSelection(GameWindow *window)\n{\n\tGadgetTextEntryData *data = getTextEntryData(window);\n\treturn data->"+fields[first]+" != data->"+fields[second]+";\n}"
+              print("Selection comparison: existing typed 16-bit caret positions, both offsets resolved")
+          else:
+              raise SystemExit("Unknown candidate")
+          raw=path.read_bytes()
+          nl=b"\r\n" if b"\r\n" in raw else b"\n"
+          def enc(x): return x.encode("utf-8").replace(b"\n",nl)
+          for h in cfg["incs"]:
+              include="#include "+(h if h.startswith("<") else '"'+h+'"')
+              if enc(include) not in raw:
+                  pos=raw.index(b"// FUNCTION: BFME2 ")
+                  raw=raw[:pos]+enc(include)+nl+raw[pos:]
+          marker=rb"(?m)^// FUNCTION: BFME2 "+cfg["rva"].encode()+rb" [^\r\n]*\r?\n"
+          found=list(re.finditer(marker,raw))
+          if len(found)!=1 or not cfg["body"]:
+              raise SystemExit("Target identity ambiguous")
+          pos=found[0].end()
+          tail=raw[pos:].lstrip()
+          if tail and not tail.startswith(b"// FUNCTION: BFME2 "):
+              raise SystemExit("Target is not blank")
+          raw=raw[:pos]+enc(cfg["body"])+nl+raw[pos:]
+          path.write_bytes(raw)
+          print("Retail evidence gate passed; one existing source file changed")
           PY
           git add -u
           python3 - <<'PY'
@@ -264,16 +334,20 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --quiet upstream main
-          git diff --quiet "$BASE" upstream/main -- src/unk/G006E0020.cpp include/Apt/AptMath.h include/Apt/DogmaAllocator.h
           python3 - <<'PY'
-          import json, os, pathlib, re, subprocess
-          import subprocess
-          prs = json.loads(subprocess.check_output(["gh","api","--paginate","--slurp","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True))
+          import json, os, re, subprocess
+          choices=json.loads("{\"asin-wrapper\":{\"rva\":\"0x00711AC0\",\"name\":\"ASin\",\"cpp\":\"src/unk/G00711AC0.cpp\",\"header\":\"include/Lib/trig.h\",\"incs\":[\"Lib/trig.h\",\"<math.h>\"],\"body\":\"Real ASin(Real x)\\n{\\n\\treturn asinf(x);\\n}\"},\"string-duplicate\":{\"rva\":\"0x00619880\",\"name\":\"nstrdup\",\"cpp\":\"src/unk/G00619880.cpp\",\"header\":\"include/WWLib/nstrdup.h\",\"incs\":[\"WWLib/nstrdup.h\",\"<string.h>\"],\"body\":\"char *nstrdup(const char *str)\\n{\\n\\tif (str == NULL)\\n\\t\\treturn NULL;\\n\\tchar *copy = new char[strlen(str) + 1];\\n\\tstrcpy(copy, str);\\n\\treturn copy;\\n}\"},\"radio-group-setter\":{\"rva\":\"0x003277BC\",\"name\":\"GadgetRadioSetGroup\",\"cpp\":\"src/unk/G00327630.cpp\",\"header\":\"include/GameClient/GadgetRadioButton.h\",\"incs\":[],\"body\":\"\"},\"text-entry-selection\":{\"rva\":\"0x00444016\",\"name\":\"GadgetTextEntryHasSelection\",\"cpp\":\"src/Code/GameEngine/Source/GameClient/Gui/GUICallbacks/Apt/AptLanLobby.cpp\",\"header\":\"include/GameClient/GadgetTextEntry.h\",\"incs\":[],\"body\":\"\"}}")
+          cfg=choices[os.environ["ITEM"]]
+          rva=int(cfg["rva"],16)
+          subprocess.run(["git","diff","--quiet",os.environ["BASE"],"upstream/main","--",cfg["cpp"],cfg["header"]],check=True)
+          prs=json.loads(subprocess.check_output(["gh","api","--paginate","--slurp","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True))
           for page in prs:
               for pr in page:
-                  words=(str(pr.get("title",""))+"\n"+str(pr.get("body",""))).lower()
-                  if "clipstackshutdown" in words or "006e0020" in words or "0x6e0020" in words:
-                      raise SystemExit("Target already claimed by PR "+str(pr["number"]))
+                  words=pr["title"]+"\n"+(pr.get("body") or "")
+                  addresses={int(x,16) for x in re.findall(r"\b0x([0-9a-fA-F]{5,8})\b",words)}
+                  if rva in addresses or rva+0x400000 in addresses or re.search(r"\b"+re.escape(cfg["name"])+r"\b",words,re.I) or cfg["cpp"] in re.findall(r"(?im)^Claim:\s*(src/[^\s]+)",words):
+                      raise SystemExit("Already claimed by PR "+str(pr["number"]))
+          import pathlib
           def git(*args):
               return subprocess.check_output(["git", *args], text=True)
           out = pathlib.Path("/tmp/fork-precheck")
@@ -301,4 +375,4 @@ jobs:
               raise SystemExit("NOT PUBLISHED: privacy pre-push check failed")
           print("VERIFIED TARGET MATCH; source and compiler gates pass; privacy pre-push check passes")
           PY
-          git push origin "HEAD:refs/heads/cloud-verified/new-$ITEM-e15819e5"
+          git push origin "HEAD:refs/heads/cloud-verified/new-$ITEM-416d05a6"
