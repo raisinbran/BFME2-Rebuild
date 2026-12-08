@@ -1,7 +1,7 @@
-name: "Recovery wave 14: unclaimed free-function evidence"
+name: "Recovery wave 22: typed delegate and recent-header discovery"
 on:
   push:
-    branches: [cloud-precheck/free-function-wave14-20261207]
+    branches: [cloud-precheck/typed-delegates-wave22-20261208]
 permissions:
   contents: read
   pull-requests: read
@@ -22,121 +22,120 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --quiet https://github.com/Open-BFME/BFME2-Rebuild.git main
-          git merge-base --is-ancestor 416d05a693794f37daf7ddbc7b16998f79a60b05 FETCH_HEAD
-          git checkout --detach 416d05a693794f37daf7ddbc7b16998f79a60b05
-          test "$(git rev-parse HEAD)" = '416d05a693794f37daf7ddbc7b16998f79a60b05'
+          git merge-base --is-ancestor 2d1a75fbbfeffeb877935dcdeed26a55a8aa488a FETCH_HEAD
+          git checkout --detach 2d1a75fbbfeffeb877935dcdeed26a55a8aa488a
+          test "$(git rev-parse HEAD)" = '2d1a75fbbfeffeb877935dcdeed26a55a8aa488a'
           python3 - <<'PY'
-          import collections, json, pathlib, re, struct, subprocess
+          import collections,json,pathlib,re,subprocess
           from pathlib import Path
-          # Scope: declared, non-placeholder free functions rather than previously screened member-method families.
-          old={0x000A6120,0x00420B55,0x00547A77,0x004BD8A2,0x00187660,0x004E9353,0x006BD470,0x000D004C,0x00252E0B,0x00041D97,0x001F5B79,0x00252D2A,0x006E0020,0x00483C1A,0x0049AC5F,0x00109D3A,0x000B44F0,0x000B3F84}
-          pages=json.loads(subprocess.check_output(["gh","api","--paginate","--slurp","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True))
-          prs=[pr for page in pages for pr in page]
-          claims="\n".join(pr["title"]+"\n"+(pr.get("body") or "") for pr in prs)
-          claimed_addrs={int(x,16) for x in re.findall(r"\b0x([0-9A-Fa-f]{5,8})\b",claims)}
-          claimed_paths=set(re.findall(r"(?im)^Claim:\s*(src/[^\s]+)",claims))
-          sources={str(p):p.read_text(errors="replace") for p in Path("src").rglob("*.cpp") if not str(p).startswith(("src/Code/Tools/","src/stlport-","src/gamespy-sdk/","src/fesl/"))}
-          headers={str(p):p.read_text(errors="replace") for p in Path("include").rglob("*.h") if "Draft" not in p.parts}
-          row_re=re.compile(r"(?m)^// FUNCTION: BFME2 (0x[0-9A-Fa-f]+) size=(\d+) name=(\S+)[^\r\n]*\r?\n")
-          names=collections.defaultdict(set)
-          missing=[]
-          definitions=collections.Counter()
-          for path,s in sources.items():
+          excluded=set([5536375,269719,4766047,2055033,2066600,314304,4328277,2349733,2436394,7208992,4733978,7077600,7066464,4828255,1088826,738544,737156,193880,7097392,2800968,6855904,4406535,4486927,5139355,5500029,746596,858803,6692176,3538802,5143791,5143738,5615942,270481,270209,2049580,2054762,2154451,2656543,2657332])
+          prs=[p for page in json.loads(subprocess.check_output(["gh","api","--paginate","--slurp","repos/Open-BFME/BFME2-Rebuild/pulls?state=open&per_page=100"],text=True)) for p in page]
+          claims="\n".join(p["title"]+"\n"+(p.get("body") or "") for p in prs)
+          claim_paths=set(re.findall(r"(?im)^Claim:\s*((?:src|include)/[^\s]+)",claims))
+          addresses={int(x,16) for x in re.findall(r"\b0x([0-9a-fA-F]{5,8})\b",claims)}
+          changed=set(subprocess.check_output(["git","diff","--name-only","416d05a693794f37daf7ddbc7b16998f79a60b05","HEAD","--","include"],text=True).splitlines())
+          row_re=re.compile(r"(?m)^// FUNCTION: BFME2 0x([0-9A-Fa-f]+) size=(\d+) name=(\S+)[^\r\n]*\r?\n")
+          symbols=collections.defaultdict(set)
+          rows=collections.defaultdict(list)
+          source={}
+          for p in Path("src").rglob("*.cpp"):
+              if str(p).startswith(("src/Code/Tools/","src/stlport-","src/gamespy-sdk/","src/fesl/")): continue
+              s=p.read_text(errors="replace")
+              source[str(p)]=s
               for m in row_re.finditer(s):
-                  addr,size,name=int(m[1],16),int(m[2]),m[3]
-                  names[addr].add(name)
+                  rva,n,name=int(m[1],16),int(m[2]),m[3]
+                  symbols[rva].add(name)
                   tail=s[m.end():].lstrip()
-                  if not tail or tail.startswith("// FUNCTION:"):
-                      missing.append((addr,size,name,path))
-              # A qualified function must never be mistaken for an unimplemented global.
-              for m in re.finditer(r"(?m)^\s*(?:static\s+|inline\s+|extern\s+)*[A-Za-z_][\w \t:*&<>]*[ \t*&]([A-Za-z_]\w*)\s*\([^;{}]*\)\s*(?:const\s*)?\{",s):
-                  definitions[m[1]]+=1
+                  rows[rva].append((str(p),n,name,not tail or tail.startswith("// FUNCTION:")))
           for p in Path("expected").rglob("*.json"):
               try:
                   for row in json.loads(p.read_text()).get("rows",[]):
-                      addr=int(row["rva"],16) if isinstance(row["rva"],str) else row["rva"]
-                      names[addr].update(row.get("accepted_names") or [])
-                      if row.get("name"): names[addr].add(row["name"])
-              except (OSError,ValueError,KeyError,TypeError): pass
-          decls=collections.defaultdict(list)
-          for hp,h in headers.items():
-              for line in h.splitlines():
-                  code=line.split("//",1)[0].strip()
-                  m=re.fullmatch(r"(?:extern\s+)?(?:[A-Za-z_][\w:<>]*[\s*&]+)+([A-Za-z_]\w*)\s*\([^;{}]*\)\s*;",code)
-                  if m and not re.search(r"\b(?:virtual|static|typedef|friend|return|operator)\b",code):
-                      decls[m[1]].append((hp,code))
-          image=Path("baseline/game.dat").read_bytes()
-          u16=lambda n:struct.unpack_from("<H",image,n)[0]
-          u32=lambda n:struct.unpack_from("<I",image,n)[0]
-          pe=u32(0x3c)
-          assert image[pe:pe+4]==b"PE\0\0" and u16(pe+24)==0x10b
-          ib=u32(pe+24+28)
-          assert ib==0x400000
-          sections=[]
-          for k in range(u16(pe+6)):
-              q=pe+24+u16(pe+20)+40*k
-              sections.append((u32(q+12),u32(q+16),u32(q+20)))
-          def readva(va,n):
-              rva=va-ib
-              for start,size,off in sections:
-                  if start<=rva and rva+n<=start+size:
-                      return image[off+rva-start:off+rva-start+n]
-              return b""
+                      rva=int(row["rva"],16) if isinstance(row["rva"],str) else row["rva"]
+                      symbols[rva].update(row.get("accepted_names") or [])
+                      if row.get("name"):symbols[rva].add(row["name"])
+              except (ValueError,OSError,TypeError,KeyError): pass
+          def strip(s):
+              return re.sub(r'/\*[\s\S]*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'',"",s)
+          classes=collections.defaultdict(list)
+          for p in Path("include").rglob("*.h"):
+              if "Draft" in p.parts:continue
+              clean=strip(p.read_text(errors="replace"))
+              for m in re.finditer(r"\b(?:class|struct)\s+([A-Za-z_]\w*)\s*(?::[^;{}]+)?\{",clean):
+                  level=1
+                  j=m.end()
+                  while j<len(clean) and level:
+                      level+=(clean[j]=="{")-(clean[j]=="}")
+                      j+=1
+                  if level==0:
+                      # Keep only direct members, not definitions of nested classes or inline bodies.
+                      body=clean[m.end():j-1]
+                      out=[]
+                      depth=0
+                      for ch in body:
+                          if ch=="{":
+                              if depth==0:out.append("{")
+                              depth+=1
+                          elif ch=="}":
+                              depth-=1
+                              if depth==0:out.append("}")
+                          elif depth==0:out.append(ch)
+                      classes[m[1]].append((str(p),"".join(out),body))
+          defined=set()
+          for s in source.values():
+              for m in re.finditer(r"\b([A-Za-z_]\w*)::([A-Za-z_]\w*)\s*\([^;{}]*\)\s*(?:const\s*)?(?:throw\s*\([^)]*\)\s*)?\{",s):
+                  defined.add((m[1],m[2]))
           def ops(rva,n):
-              data=subprocess.check_output(["objdump","-d","-M","intel","--start-address="+hex(ib+rva),"--stop-address="+hex(ib+rva+n),"baseline/game.dat"],text=True)
+              data=subprocess.check_output(["objdump","-d","-M","intel","--start-address="+hex(0x400000+rva),"--stop-address="+hex(0x400000+rva+n),"baseline/game.dat"],text=True)
               return [p[-1].strip() for l in data.splitlines() if len(p:=l.split("\t"))>=3 and re.match(r"\s*[0-9a-f]+:\s*$",p[0])]
-          def summarize(rva,n):
-              rows=ops(rva,n)
-              callees=[]
-              field_refs=[]
-              constant_refs=[]
-              for row in rows:
-                  m=re.match(r"(call|jmp)\s+(0x[0-9a-f]+)\b",row,re.I)
-                  if m:
-                      addr=int(m[2],16)-ib
-                      if not rva<=addr<rva+n:
-                          callees.append(f"{m[1]} 0x{addr:08X}: {', '.join(sorted(names.get(addr,set()))[:2]) or 'unidentified'}")
-                  for ref in re.findall(r"\[([a-z]{2,3})\+0x([0-9a-f]+)\]",row,re.I):
-                      if ref[0] not in ("esp","ebp"):
-                          field_refs.append(ref[0]+"+"+hex(int(ref[1],16)))
-                  for value in re.findall(r"(?<![+\w])0x([0-9a-f]{6,8})\b",row,re.I):
-                      va=int(value,16)
-                      if ib<=va and not ib+rva<=va<ib+rva+n and readva(va,1):
-                          constant_refs.append(hex(va))
-              return {"instruction_count":len(rows),"operations":dict(collections.Counter(row.split()[0] for row in rows if row)),"callee_identities":callees,"member_offsets":list(dict.fromkeys(field_refs)),"image_references":list(dict.fromkeys(constant_refs))[:8]}
+          def resolve(rva):
+              names=sorted(symbols.get(rva,set()))
+              return names[:3]
           candidates=[]
-          rejected=collections.Counter()
-          seen=set()
-          for rva,n,marker,path in missing:
-              if not 4<=n<=120 or rva in old or rva in claimed_addrs or rva+ib in claimed_addrs or path in claimed_paths:
-                  continue
-              for symbol in sorted({marker}|names.get(rva,set())):
-                  m=re.fullmatch(r"\?([A-Za-z_]\w*)@@Y[A-Z]\S+",symbol)
-                  if not m: continue
-                  name=m[1]
-                  if re.match(r"(?:rva|sub_|gen_|bfme|vslot|pslot|j_)",name,re.I):
-                      continue
-                  if (rva,name) in seen: continue
-                  seen.add((rva,name))
-                  if definitions[name] or re.search(r"\b"+re.escape(name)+r"\b",claims):
-                      rejected["claimed or defined"]+=1
-                      continue
-                  ds=decls[name]
-                  if len(ds)!=1:
-                      rejected["no unique declaration"]+=1
-                      continue
-                  hp,decl=ds[0]
-                  # Header must be present in the owning TU or expose a directly declared function.
-                  if re.search(r"\b"+re.escape(name)+r"\s*\([^;{}]*\)\s*\{",headers[hp]):
-                      continue
-                  candidates.append((rva,n,name,path,hp,decl))
-          candidates.sort(key=lambda x:(x[1],x[0]))
-          print("OPEN CLAIMS",len(prs),"DECLARED FREE FUNCTION CANDIDATES",len(candidates),"EXCLUDED",dict(rejected))
-          for rva,n,name,path,hp,decl in candidates[:45]:
-              result=summarize(rva,n)
-              if result["instruction_count"]<=32:
-                  print("CANDIDATE",json.dumps({"rva":f"0x{rva:08X}","bytes":n,"name":name,"source":path,"header":hp,"declaration":decl,"evidence":result},separators=(",",":")))
-          # New evidence for the two missing geometry callbacks, not a repeated field-table compile.
-          for rva,n in [(0x006BD360,16),(0x006BFEE0,105),(0x006BFF50,223)]:
-              print("GEOMETRY EVIDENCE",json.dumps({"rva":f"0x{rva:08X}","name":sorted(names.get(rva,set()))[:2],"evidence":summarize(rva,n)},separators=(",",":")))
+          counts=collections.Counter()
+          for rva,rs in rows.items():
+              if rva in excluded or rva in addresses or rva+0x400000 in addresses or len(rs)!=1:continue
+              path,n,sym,blank=rs[0]
+              if not blank or not 5<=n<=100 or path in claim_paths:continue
+              m=re.fullmatch(r"\?([A-Za-z_]\w*)@([A-Za-z_]\w*)@@(.+)",sym)
+              if not m:continue
+              method,cls,sig=m.groups()
+              if re.match(r"(rva|sub_|gen_|bfme|pslot|vslot)",method,re.I) or re.match(r"(rva|sub_|gen_|bfme)",cls,re.I) or (cls,method) in defined:continue
+              if re.search(r"\b"+re.escape(cls+"::"+method)+r"\b",claims,re.I):continue
+              if len(classes[cls])!=1:continue
+              hp,direct,body=classes[cls][0]
+              if hp in claim_paths:continue
+              # Only one plain, typed, out-of-line declaration in the class.
+              decls=[]
+              for m2 in re.finditer(r"(?m)^[ \t]*(?P<decl>(?:virtual\s+|static\s+|inline\s+)?[A-Za-z_][\w:<>, \t*&]*?\b"+re.escape(method)+r"\s*\([^;{}]*\)\s*(?:const\s*)?(?:throw\s*\([^)]*\)\s*)?)\s*;",direct):
+                  d=" ".join(m2["decl"].split())
+                  if "void *" not in d and "void*" not in d and "..." not in d:decls.append(d)
+              if len(set(decls))!=1 or re.search(r"\b"+re.escape(method)+r"\s*\([^;{}]*\)\s*(?:const\s*)?(?:throw\s*\([^)]*\)\s*)?\{",direct):continue
+              counts["eligible declarations"]+=1
+              inst=ops(rva,n)
+              if not inst or len(inst)>36:continue
+              targets=[]
+              virtual=0
+              for i in inst:
+                  if re.match(r"(call|jmp)\s+(?:DWORD PTR|[a-z]{3}$)",i,re.I):virtual+=1
+                  m3=re.match(r"(call|jmp)\s+(0x[0-9a-f]+)\b",i,re.I)
+                  if m3:
+                      t=int(m3[2],16)-0x400000
+                      if not rva<=t<rva+n:
+                          targets.append((m3[1],t,resolve(t)))
+              # New lane: inspect direct, named callees or source-only getters/setters on a recently changed header.
+              if not targets and hp not in changed:continue
+              if len(targets)>4 or virtual>2:continue
+              typed=sum(any(re.match(r"\?[A-Za-z_]\w*@(?:[A-Za-z_]\w*)@@",nm) and not re.match(r"\?(rva|sub_|gen_|bfme|vslot)",nm,re.I) for nm in names) for _,_,names in targets)
+              if targets and not typed and hp not in changed:continue
+              if not targets and hp in changed and len(inst)>7:continue
+              if any("CopyProtect" in nm for _,_,names in targets for nm in names) or cls=="CopyProtect":continue
+              score=(3 if hp in changed else 0)+typed*4-(len(targets)-typed)*2-virtual
+              candidates.append((score,n,rva,cls,method,path,hp,decls[0],inst,targets))
+          print("DELEGATE SCAN",json.dumps({"open_prs":len(prs),"changed_headers":len(changed),"eligible":dict(counts),"candidates":len(candidates),"previously_tested_excluded":len(excluded)}))
+          used=collections.Counter()
+          for score,n,rva,cls,method,path,hp,decl,inst,targets in sorted(candidates,key=lambda x:(-x[0],x[1],x[2])):
+              if used[path]>=2:continue
+              used[path]+=1
+              print("DELEGATE CANDIDATE",json.dumps({"rva":f"0x{rva:08X}","bytes":n,"name":cls+"::"+method,"path":path,"header":hp,"declaration":decl,"recent_header":hp in changed,"callee_identities":[{"op":op,"rva":f"0x{t:08X}","symbols":ns} for op,t,ns in targets],"shape":inst},separators=(",",":")))
+              if sum(used.values())>=36:break
           PY
