@@ -231,3 +231,10 @@ Pinned main: `391f96077767ffdba79442ebf2740c0c068ced88`. Screened 214 open upstr
 The existing wave 30 branch reports no registered run; wave 31 reports no registered run. No new compiler result or verified source gain was available in this pass. Do not create further trigger-only commits or dispatch unverified candidates via a protected route. The normal fork manual-dispatch instructions in the preceding checkpoint remain the direct next execution action.
 
 All newly posted PR comments were compared byte-for-byte against the intended bodies; no unwanted attribution was present. Automated privacy validation remains mandatory before updating any commit ref. Codex usage: 0%. No protected check bypassed.
+
+## P2 — SidesList clear notifier
+
+- PR #1269 remains open. Tested locally on Linux with manifest-verified VC++ 7.1 through Wibo. Candidate `2affe26442ee180ee99f1819848cc4b21cff60d4` against upstream main `7fa22c345a8a128c5f6ca69e7c4a2ba31cfac541`.
+- Recovered the 16-byte notifier from folded constructor RVA `0x00330757` and the dispatch loop. It contains the listener-pointer vector and a dispatch index initialized to -1. The callback is a four-byte member pointer. The existing SidesList layout assertions compiled.
+- `clear` preserves both cleanup calls, sets the byte at offset `0xF7C`, and posts the slot-4 callback. G1–G8 passed. Full precheck covered five translation units and gained one MATCH with zero regressions. The focused judge credited all 38 bytes at RVA `0x0032DDDE`.
+- The focused relocation verdict is `UNVERIFIED_RELOCATION`. The judge matched the thunk bytes at `0x005CB26A` and recognized the approved typed `post` identity from #790. It also reported a missing folded alias for the compiler-generated virtual thunk and unresolved transitive dependencies under the cleanup calls, including callee extent mismatches. The candidate stays local pending complete relocation proof. No source branch or protected settings were changed.
