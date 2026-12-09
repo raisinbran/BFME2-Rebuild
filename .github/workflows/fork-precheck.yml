@@ -1,8 +1,8 @@
-name: "Recovery wave 27: prospective typed center vector"
+name: "Recovery wave 31: center vector alias-safe temporaries"
 on:
   push:
     branches:
-      - cloud-precheck/object-vector-wave27-20261208
+      - cloud-precheck/object-vector-wave31-20261208
 permissions: {}
 jobs:
   precheck:
@@ -17,7 +17,7 @@ jobs:
       max-parallel: 6
       matrix:
         include:
-          - item: 'object-center-vector'
+          - item: 'object-center-vector-temporaries'
             rva: '0x0026382B'
     env:
       BASE: '855a3de21d535f1b1e0eaaf2841e93183606b212'
@@ -48,7 +48,7 @@ jobs:
           git branch -f main "$BASE"
           python3 - <<'PY'
           import json, os, pathlib, re, subprocess
-          cfg=json.loads("{\"object-center-vector\":{\"name\":\"Object::Get2DCenterVectorTo\",\"rva\":\"0x0026382B\",\"deps\":[\"include/GameLogic/Object.h\",\"include/Common/Thing.h\",\"include/Common/Coord3D.h\"],\"ops\":[{\"path\":\"src/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate.cpp\",\"marker\":\"0x0026382B\",\"body\":\"void Object::Get2DCenterVectorTo(Coord3D *direction, const Coord3D *position) const\\n{\\n\\tconst Coord3D *center = getPosition();\\n\\tdirection->x = position->x - center->x;\\n\\tdirection->y = position->y - center->y;\\n\\tdirection->z = 0.0f;\\n}\"}]}}")[os.environ["ITEM"]]
+          cfg=json.loads("{\"object-center-vector-temporaries\":{\"name\":\"Object::Get2DCenterVectorTo\",\"rva\":\"0x0026382B\",\"deps\":[\"include/GameLogic/Object.h\",\"include/Common/Thing.h\",\"include/Common/Coord3D.h\"],\"ops\":[{\"path\":\"src/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate.cpp\",\"marker\":\"0x0026382B\",\"body\":\"void Object::Get2DCenterVectorTo(Coord3D *direction, const Coord3D *position) const\\n{\\n\\tconst Coord3D *center = getPosition();\\n\\tReal x = position->x;\\n\\tReal y = position->y;\\n\\tx -= center->x;\\n\\ty -= center->y;\\n\\tdirection->x = x;\\n\\tdirection->y = y;\\n\\tdirection->z = 0.0f;\\n}\"}]}}")[os.environ["ITEM"]]
           assert cfg["rva"]==os.environ["TARGET_RVA"]
           rva=int(cfg["rva"],16)
           files=sorted({op["path"] for op in cfg["ops"]})
