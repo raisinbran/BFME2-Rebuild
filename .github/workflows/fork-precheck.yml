@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - cloud-precheck/typed-refinements-wave30-20261208
+  workflow_dispatch:
 permissions: {}
 jobs:
   precheck:
