@@ -1,8 +1,8 @@
-name: "Recovery wave 29: typed constructors"
+name: "Recovery wave 30: typed constructor refinements"
 on:
   push:
     branches:
-      - cloud-precheck/typed-constructors-wave29-20261208
+      - cloud-precheck/typed-refinements-wave30-20261208
 permissions: {}
 jobs:
   precheck:
@@ -14,19 +14,15 @@ jobs:
       contents: write
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 2
       matrix:
         include:
-          - item: 'stop-special-power-ctor'
-            rva: '0x004C676C'
-          - item: 'damage-field-ctor'
-            rva: '0x00509522'
-          - item: 'taint-manager-ctor'
+          - item: 'attribute-modifier-data-ctor'
+            rva: '0x002557E9'
+          - item: 'taint-manager-extent-clear'
             rva: '0x006C1490'
-          - item: 'update-module-ctor'
-            rva: '0x00253390'
     env:
-      BASE: '49ecb7d2461f2cad1d83ad154fe65a639bf91421'
+      BASE: '391f96077767ffdba79442ebf2740c0c068ced88'
       ITEM: ${{ matrix.item }}
       TARGET_RVA: ${{ matrix.rva }}
     steps:
@@ -51,7 +47,7 @@ jobs:
           git branch -f main "$BASE"
           python3 - <<'PY'
           import json, os, pathlib, re, subprocess
-          cfg=json.loads("{\"stop-special-power-ctor\":{\"name\":\"StopSpecialPower::StopSpecialPower\",\"rva\":\"0x004C676C\",\"deps\":[\"include/GameLogic/Module/StopSpecialPower.h\",\"include/GameLogic/Module/SpecialPowerModule.h\"],\"ops\":[{\"path\":\"src/unk/O004C679A.cpp\",\"marker\":\"0x004C676C\",\"body\":\"StopSpecialPower::StopSpecialPower(Thing *thing, const ModuleData *moduleData)\\n\\t: SpecialPowerModule(thing, moduleData), m_unk0x34(0)\\n{\\n}\"}]},\"damage-field-ctor\":{\"name\":\"DamageFieldNugget::DamageFieldNugget\",\"rva\":\"0x00509522\",\"deps\":[\"include/GameLogic/WeaponEffects/DamageFieldNugget.h\",\"include/GameLogic/WeaponEffects/WeaponEffectNugget.h\",\"include/Common/AsciiString.h\",\"include/Common/StringBase.h\"],\"ops\":[{\"path\":\"src/unk/G00509522.cpp\",\"include\":\"#include \\\"GameLogic/WeaponEffects/DamageFieldNugget.h\\\"\"},{\"path\":\"src/unk/G00509522.cpp\",\"marker\":\"0x00509522\",\"body\":\"DamageFieldNugget::DamageFieldNugget()\\n{\\n\\tm_fieldWeaponTemplate = 0;\\n\\tm_duration = 0;\\n}\"}]},\"taint-manager-ctor\":{\"name\":\"TaintManagerImpl::TaintManagerImpl\",\"rva\":\"0x006C1490\",\"deps\":[\"include/GameLogic/BfmeTaintManager.h\",\"include/Common/Region3D.h\",\"include/Common/Coord3D.h\"],\"ops\":[{\"path\":\"src/Code/Libraries/Source/taintmanager/taintmanager_impl.cpp\",\"marker\":\"0x006C1490\",\"body\":\"TaintManagerImpl::TaintManagerImpl()\\n{\\n\\tm_extent.lo.zero();\\n\\tm_width = 0;\\n\\tm_height = 0;\\n\\tm_cells = 0;\\n\\tm_callback = 0;\\n\\tm_cellSize = 1.0f;\\n\\tm_extent.hi.zero();\\n\\t_ReallocCells(m_extent, 1.0f);\\n}\"}]},\"update-module-ctor\":{\"name\":\"UpdateModule::UpdateModule\",\"rva\":\"0x00253390\",\"deps\":[\"include/GameLogic/Module/UpdateModule.h\",\"include/GameLogic/Module/BehaviorModule.h\"],\"ops\":[{\"path\":\"src/unk/O0024EEBB.cpp\",\"marker\":\"0x00253390\",\"body\":\"UpdateModule::UpdateModule(Thing *thing, const ModuleData *moduleData)\\n\\t: BehaviorModule(thing, moduleData), m_nextCallFrameAndPhase(0), m_indexInLogic(-1), m_unk0x1C(-1)\\n{\\n}\"}]}}")[os.environ["ITEM"]]
+          cfg=json.loads("{\"attribute-modifier-data-ctor\":{\"name\":\"AttributeModifierUpgradeModuleData::AttributeModifierUpgradeModuleData\",\"rva\":\"0x002557E9\",\"deps\":[\"include/GameLogic/Module/AttributeModifierUpgradeModuleData.h\",\"include/GameLogic/Module/UpgradeModule.h\",\"include/GameLogic/Module/UpgradeMuxData.h\",\"include/Common/AsciiString.h\",\"include/Common/StringBase.h\"],\"ops\":[{\"path\":\"src/unk/O002557E9.cpp\",\"marker\":\"0x002557E9\",\"body\":\"AttributeModifierUpgradeModuleData::AttributeModifierUpgradeModuleData() throw()\\n{\\n}\"}]},\"taint-manager-extent-clear\":{\"name\":\"TaintManagerImpl::TaintManagerImpl\",\"rva\":\"0x006C1490\",\"deps\":[\"include/GameLogic/BfmeTaintManager.h\",\"include/Common/Region3D.h\",\"include/Common/Coord3D.h\",\"include/Common/Coord3DBase.h\"],\"ops\":[{\"path\":\"src/Code/Libraries/Source/taintmanager/taintmanager_impl.cpp\",\"include\":\"#include <string.h>\"},{\"path\":\"src/Code/Libraries/Source/taintmanager/taintmanager_impl.cpp\",\"marker\":\"0x006C1490\",\"body\":\"TaintManagerImpl::TaintManagerImpl()\\n{\\n\\tmemset(&m_extent.lo, 0, sizeof(m_extent.lo));\\n\\tm_width = 0;\\n\\tm_height = 0;\\n\\tm_cells = 0;\\n\\tm_callback = 0;\\n\\tm_cellSize = 1.0f;\\n\\tmemset(&m_extent.hi, 0, sizeof(m_extent.hi));\\n\\t_ReallocCells(m_extent, 1.0f);\\n}\"}]}}")[os.environ["ITEM"]]
           assert cfg["rva"]==os.environ["TARGET_RVA"]
           rva=int(cfg["rva"],16)
           files=sorted({op["path"] for op in cfg["ops"]})
@@ -278,7 +274,7 @@ jobs:
           git fetch --quiet upstream main
           python3 - <<'PY'
           import json, os, pathlib, re, subprocess
-          cfg=json.loads("{\"stop-special-power-ctor\":{\"name\":\"StopSpecialPower::StopSpecialPower\",\"rva\":\"0x004C676C\",\"deps\":[\"include/GameLogic/Module/StopSpecialPower.h\",\"include/GameLogic/Module/SpecialPowerModule.h\"],\"ops\":[{\"path\":\"src/unk/O004C679A.cpp\",\"marker\":\"0x004C676C\",\"body\":\"StopSpecialPower::StopSpecialPower(Thing *thing, const ModuleData *moduleData)\\n\\t: SpecialPowerModule(thing, moduleData), m_unk0x34(0)\\n{\\n}\"}]},\"damage-field-ctor\":{\"name\":\"DamageFieldNugget::DamageFieldNugget\",\"rva\":\"0x00509522\",\"deps\":[\"include/GameLogic/WeaponEffects/DamageFieldNugget.h\",\"include/GameLogic/WeaponEffects/WeaponEffectNugget.h\",\"include/Common/AsciiString.h\",\"include/Common/StringBase.h\"],\"ops\":[{\"path\":\"src/unk/G00509522.cpp\",\"include\":\"#include \\\"GameLogic/WeaponEffects/DamageFieldNugget.h\\\"\"},{\"path\":\"src/unk/G00509522.cpp\",\"marker\":\"0x00509522\",\"body\":\"DamageFieldNugget::DamageFieldNugget()\\n{\\n\\tm_fieldWeaponTemplate = 0;\\n\\tm_duration = 0;\\n}\"}]},\"taint-manager-ctor\":{\"name\":\"TaintManagerImpl::TaintManagerImpl\",\"rva\":\"0x006C1490\",\"deps\":[\"include/GameLogic/BfmeTaintManager.h\",\"include/Common/Region3D.h\",\"include/Common/Coord3D.h\"],\"ops\":[{\"path\":\"src/Code/Libraries/Source/taintmanager/taintmanager_impl.cpp\",\"marker\":\"0x006C1490\",\"body\":\"TaintManagerImpl::TaintManagerImpl()\\n{\\n\\tm_extent.lo.zero();\\n\\tm_width = 0;\\n\\tm_height = 0;\\n\\tm_cells = 0;\\n\\tm_callback = 0;\\n\\tm_cellSize = 1.0f;\\n\\tm_extent.hi.zero();\\n\\t_ReallocCells(m_extent, 1.0f);\\n}\"}]},\"update-module-ctor\":{\"name\":\"UpdateModule::UpdateModule\",\"rva\":\"0x00253390\",\"deps\":[\"include/GameLogic/Module/UpdateModule.h\",\"include/GameLogic/Module/BehaviorModule.h\"],\"ops\":[{\"path\":\"src/unk/O0024EEBB.cpp\",\"marker\":\"0x00253390\",\"body\":\"UpdateModule::UpdateModule(Thing *thing, const ModuleData *moduleData)\\n\\t: BehaviorModule(thing, moduleData), m_nextCallFrameAndPhase(0), m_indexInLogic(-1), m_unk0x1C(-1)\\n{\\n}\"}]}}")[os.environ["ITEM"]]
+          cfg=json.loads("{\"attribute-modifier-data-ctor\":{\"name\":\"AttributeModifierUpgradeModuleData::AttributeModifierUpgradeModuleData\",\"rva\":\"0x002557E9\",\"deps\":[\"include/GameLogic/Module/AttributeModifierUpgradeModuleData.h\",\"include/GameLogic/Module/UpgradeModule.h\",\"include/GameLogic/Module/UpgradeMuxData.h\",\"include/Common/AsciiString.h\",\"include/Common/StringBase.h\"],\"ops\":[{\"path\":\"src/unk/O002557E9.cpp\",\"marker\":\"0x002557E9\",\"body\":\"AttributeModifierUpgradeModuleData::AttributeModifierUpgradeModuleData() throw()\\n{\\n}\"}]},\"taint-manager-extent-clear\":{\"name\":\"TaintManagerImpl::TaintManagerImpl\",\"rva\":\"0x006C1490\",\"deps\":[\"include/GameLogic/BfmeTaintManager.h\",\"include/Common/Region3D.h\",\"include/Common/Coord3D.h\",\"include/Common/Coord3DBase.h\"],\"ops\":[{\"path\":\"src/Code/Libraries/Source/taintmanager/taintmanager_impl.cpp\",\"include\":\"#include <string.h>\"},{\"path\":\"src/Code/Libraries/Source/taintmanager/taintmanager_impl.cpp\",\"marker\":\"0x006C1490\",\"body\":\"TaintManagerImpl::TaintManagerImpl()\\n{\\n\\tmemset(&m_extent.lo, 0, sizeof(m_extent.lo));\\n\\tm_width = 0;\\n\\tm_height = 0;\\n\\tm_cells = 0;\\n\\tm_callback = 0;\\n\\tm_cellSize = 1.0f;\\n\\tmemset(&m_extent.hi, 0, sizeof(m_extent.hi));\\n\\t_ReallocCells(m_extent, 1.0f);\\n}\"}]}}")[os.environ["ITEM"]]
           assert cfg["rva"]==os.environ["TARGET_RVA"]
           rva=int(cfg["rva"],16)
           files=sorted({op["path"] for op in cfg["ops"]})
@@ -319,4 +315,4 @@ jobs:
               raise SystemExit("NOT PUBLISHED: privacy pre-push check failed")
           print("VERIFIED TARGET MATCH; source and compiler gates pass; privacy pre-push check passes")
           PY
-          git push origin "HEAD:refs/heads/cloud-verified/new-$ITEM-49ecb7d2"
+          git push origin "HEAD:refs/heads/cloud-verified/new-$ITEM-391f9607"
