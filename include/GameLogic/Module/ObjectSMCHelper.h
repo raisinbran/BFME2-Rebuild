@@ -19,7 +19,6 @@ class ObjectSMCHelper : public ObjectHelper
 {
 public:
 	ObjectSMCHelper(Thing *thing, const ModuleData *moduleData);
-	virtual ~ObjectSMCHelper();
 	virtual NameKeyType getModuleNameKey() const;						// slot 4
 	virtual UpdateSleepTime update();
 	void setModelConditionState(ModelConditionFlagType flag, UnsignedInt frames);
