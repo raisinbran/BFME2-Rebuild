@@ -49,7 +49,6 @@ class AITacticSiege : public AITacticOffensive
 {
 public:
     AITacticSiege(const AsciiString &name); // 0x005DC85F, table 0x00C76808
-    virtual ~AITacticSiege();               // 0x005DC87B
 
     virtual void xfer(Xfer *xfer);
     virtual Bool vslot10() const { return true; } // native 0x0050B5C6
