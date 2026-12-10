@@ -42,6 +42,9 @@ jobs:
           git remote add upstream https://github.com/Open-BFME/BFME2-Rebuild.git 2>/dev/null || \
             git remote set-url upstream https://github.com/Open-BFME/BFME2-Rebuild.git
           git fetch --quiet upstream main
+          # precheck.py compares the local main ledger to the selected base.
+          # Keep that ref in sync with the upstream tip fetched above.
+          git branch -f main "$(git rev-parse upstream/main)"
 
       - name: Cache verified VC++ 7.1 toolchain
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
@@ -139,21 +142,25 @@ jobs:
         run: |
           set -euo pipefail
           SAFE_REF="refs/precheck/${GITHUB_REF_NAME}"
-          TMP_REPO=$(mktemp -d)
-          git -C "$TMP_REPO" init -q
-          git -C "$TMP_REPO" config user.name "github-actions[bot]"
-          git -C "$TMP_REPO" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          cp /tmp/fork-precheck/report.md "$TMP_REPO/report.md"
+          # Write the report tree into the authenticated checkout's object
+          # database, then push from that checkout so checkout's credentials
+          # are applied. A temporary repository has no checkout auth config.
+          REPORT_MD=$(git hash-object -w /tmp/fork-precheck/report.md)
+          TREE_INPUT="100644 blob ${REPORT_MD}\treport.md\n"
           if [ -f /tmp/fork-precheck/gate.json ]; then
-            cp /tmp/fork-precheck/gate.json "$TMP_REPO/gate.json"
+            GATE_JSON=$(git hash-object -w /tmp/fork-precheck/gate.json)
+            TREE_INPUT+="100644 blob ${GATE_JSON}\tgate.json\n"
           fi
           if [ -f /tmp/fork-precheck/precheck.json ]; then
-            cp /tmp/fork-precheck/precheck.json "$TMP_REPO/precheck.json"
+            PRECHECK_JSON=$(git hash-object -w /tmp/fork-precheck/precheck.json)
+            TREE_INPUT+="100644 blob ${PRECHECK_JSON}\tprecheck.json\n"
           fi
-          git -C "$TMP_REPO" add -A
-          git -C "$TMP_REPO" commit -q -m "precheck: ${GITHUB_REF_NAME} @ ${GITHUB_SHA:0:12}"
-          AUTH_URL=$(git remote get-url origin)
-          git -C "$TMP_REPO" push --force "$AUTH_URL" "HEAD:${SAFE_REF}"
+          REPORT_TREE=$(printf '%b' "$TREE_INPUT" | git mktree)
+          REPORT_COMMIT=$(printf 'precheck report for %s @ %.12s\n' "$GITHUB_REF_NAME" "$GITHUB_SHA" | \
+            git -c user.name='github-actions[bot]' \
+                -c user.email='automation' \
+                commit-tree "$REPORT_TREE")
+          git push --force origin "${REPORT_COMMIT}:${SAFE_REF}"
 
       - name: Reflect pre-check verdict in workflow status
         shell: bash
