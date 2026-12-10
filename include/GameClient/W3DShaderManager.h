@@ -15,6 +15,7 @@
 #include "Common/GameType.h"
 #include "Common/Coord2D.h"
 #include "WW3D2/TextureAsset.h"
+#include "WWLib/RefCountPtr.h"
 
 struct IDirect3DTexture9;
 struct IDirect3DSurface9;
@@ -22,6 +23,17 @@ struct IDirect3DPixelShader9;
 struct BfmeGaussianParams;
 class Coord3D;
 class Vector2;
+class TextureClass;
+
+// Retail assigns a texture handle through one out-of-line copy of the reference-counted pointer's assignment.
+template <> const RefCountPtr<TextureClass> &RefCountPtr<TextureClass>::operator=(const RefCountPtr<TextureClass> &rhs);
+
+// A reference to a texture as the shader manager's slots hold it.
+class TextureHandle : public RefCountPtr<TextureClass>
+{
+};
+
+extern RefCountPtr<TextureClass> g_shaderTextureSlots[8];
 // Zero Hour's filter list (view.h): the four entries match the four-dword filter table the constructor clears.
 enum FilterTypes
 {
@@ -41,6 +53,9 @@ public:
 	virtual int init(void) = 0;
 	virtual int shutdown(void);
 };
+
+// The out-of-line texture binder the screen filters call; DXWrapper::Set_Texture is its inline sibling.
+void BFME2Set_Texture(unsigned stage, const TextureAsset &texture);
 
 class W3DShaderManager
 {
@@ -63,6 +78,7 @@ public:
 	static bool filterPostRender(int filter, int mode, Coord2D &scrollDelta, bool &doExtraRender, Coord2D &displaySize);
 	static void drawViewport(Int color, Bool useTexture, const Vector2 *uvScale);
 	static void resetShader(ShaderTypes shader);		// 0x00075695
+	static void setTexture(int stage, const TextureHandle &texture);	// 0x00072B25
 	static void startRenderToTexture(void);
 	static IDirect3DTexture9 *endRenderToTexture(void);
 	static IDirect3DTexture9 *getRenderTexture(void);
@@ -90,6 +106,7 @@ enum CustomScenePassModes
 enum FilterModes
 {
 	FM_NULL_MODE = 0,
+	FM_VIEW_CROSSFADE_CIRCLE = 4,
 	FM_VIEW_MB_IN_AND_OUT_ALPHA = 7,
 	FM_VIEW_MB_IN_AND_OUT_SATURATE,
 	FM_VIEW_MB_IN_ALPHA,
@@ -178,6 +195,27 @@ public:
 	static Int m_curFadeFrame;
 
 protected:
+	// The screen-space quad's vertex (FVF XYZRHW | DIFFUSE | TEX2), 0x24 bytes.
+	struct TransLitTexVertex
+	{
+		// Screen-space position (x, y, z, rhw), laid out like a four-float vector.
+		struct Position
+		{
+			float x;
+			float y;
+			float z;
+			float rhw;
+
+			Position() {}
+			Position(float px, float py, float pz, float prhw) : x(px), y(py), z(pz), rhw(prhw) {}
+		} p;
+		unsigned long color;
+		float u;
+		float v;
+		float u1;
+		float v1;
+	};
+
 	virtual Int set(FilterModes mode);
 	Bool updateFadeLevel(void);
 

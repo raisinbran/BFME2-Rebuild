@@ -7,6 +7,7 @@
 #include <utility>
 #include "Common/AsciiString.h"
 #include "GameClient/ControlBar.h"
+#include "GameClient/ToggleStancePair.h"
 // Edges: left=unknown-rows right=no-edge-evidence; proof_first=false
 // Hypothesis rules: hypothesis:K, hypothesis:cohesion
 // FUNCTION: BFME2 0x00567700 size=32 name=?GetAssociatedMessageType@@YAHH@Z evidence=N:ledger tier=B hypothesis:mm1-neighbour-callers
@@ -25,6 +26,12 @@ int GetAssociatedMessageType(int stance)
 	return 0;
 }
 // FUNCTION: BFME2 0x00567720 size=30 name=?bfmeEquals@Gen_004b2190@@QBEHPBV1@@Z evidence=N:ledger tier=B hypothesis:mm1-neighbour-pointers-mixed
+int Gen_004b2190::bfmeEquals(const Gen_004b2190 *other) const
+{
+	if (m_owner == other->m_owner && m_stance == other->m_stance)
+		return 1;
+	return 0;
+}
 // FUNCTION: BFME2 0x00567764 size=30 name=?rva00567764@Rva00567764@@QAEHXZ evidence=?:placeholder tier=B hypothesis:K
 
 // FUNCTION: BFME2 0x00567782 size=8 name=?rva00567782@Rva00567782@@QAEXXZ evidence=?:placeholder tier=B hypothesis:K
@@ -46,6 +53,11 @@ int GetAssociatedMessageType(int stance)
 // FUNCTION: BFME2 0x00567B42 size=11 name=?rva00567B42@Rva00567B42@@QAEXXZ evidence=?:placeholder tier=B hypothesis:cohesion
 
 // FUNCTION: BFME2 0x00567B59 size=20 name=?makePair@@YAXPAURva00567B59Pair@@PBHH@Z evidence=N:ledger tier=B hypothesis:cohesion
+void makePair(Rva00567B59Pair *out, const int *first, int second)
+{
+	out->m_first = *first;
+	out->m_second = second;
+}
 
 // FUNCTION: BFME2 0x00567B6D size=106 name=?Rva00567B6DAdd@@YAXPAVRva005C3F02@@PBUPayload@Rva005677B9@@@Z evidence=?:placeholder tier=B hypothesis:cohesion
 

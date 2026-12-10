@@ -9,6 +9,7 @@
 // Edges: left=unknown-rows right=rests-on:name; proof_first=false
 // Hypothesis rules: hypothesis:K, hypothesis:Z, hypothesis:cohesion
 #include "GameLogic/Module/ProductionUpdate.h"
+#include "GameLogic/ProductionModifierEntry.h"
 #include "Common/Player.h"
 #include "Common/Money.h"
 #include "Common/ScoreKeeper.h"
@@ -246,6 +247,31 @@ CanMakeType ProductionUpdate::rva0049CFCD() const
 }
 
 // FUNCTION: BFME2 0x0049CFEB size=143 name=?GetEntryToProcess@ProductionUpdate@@QAEPBVRva0049D1B1@@XZ evidence=N:ledger tier=A
+const ProductionEntry *ProductionUpdate::GetEntryToProcess()
+{
+	// A queued dozer is always served first.
+	for (const ProductionEntry *p = m_productionQueue; p; p = nextProduction(p))
+	{
+		if (p->getProductionObject() && (p->m_unk0x08->m_kindof.m_bits[KINDOF_DOZER >> 5] & (1u << (KINDOF_DOZER & 31))))
+			return p;
+	}
+
+	// Otherwise the first revival-tracked unit whose build has finished, else the queue head.
+	for (const ProductionEntry *p = m_productionQueue; p; p = nextProduction(p))
+	{
+		if (p->m_unk0x04 == 3)
+		{
+			Player *player = getObject()->getControllingPlayer();
+			UnitRevivalTracker *tracker = &player->m_unitRevivalTracker;
+			Int id = p->m_unk0x10;
+			const ThingTemplate *tmpl = p->m_unk0x08;
+			Int index = tracker->findEntryIndex(tmpl, id, 0);
+			if (tracker->getBuildProgress(index, getObject()) >= 1.0f)
+				return p;
+		}
+	}
+	return m_productionQueue;
+}
 
 // FUNCTION: BFME2 0x0049D07A size=100 name=?Rva0049D07A@@YAXPAVObject@@ABURva0049DF81Context@@@Z evidence=?:placeholder tier=A
 
@@ -265,6 +291,9 @@ UnsignedInt ProductionUpdate::rva0049D0DE(const ProductionIDSet *mask) const
 // FUNCTION: BFME2 0x0049D114 size=25 name=?rva0049D114@Drawable@@QAE?AVRva002390CB@@XZ evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x0049D12D size=53 name=??1ProductionModifierEntry@@QAE@XZ evidence=N:ledger tier=A
+ProductionModifierEntry::~ProductionModifierEntry()
+{
+}
 
 // FUNCTION: BFME2 0x0049D1CA size=122 name=?rva0049D1CA@Rva0049D1CA@@QAEMPBVThingTemplate@@@Z evidence=?:placeholder tier=A
 
@@ -425,6 +454,29 @@ void ProductionUpdate::cancelUpgrade(const UpgradeTemplate *upgrade)
 // FUNCTION: BFME2 0x0049DA34 size=540 name=?queueCreateUnit@ProductionUpdate@@UAE_NPBVThingTemplate@@HW4ProductionID@@H_NABVAsciiString@@2@Z evidence=N:ledger tier=A
 
 // FUNCTION: BFME2 0x0049DC50 size=187 name=?rva0049DC50@Rva0049DC50@@QAEXH@Z evidence=?:placeholder tier=A
+void ProductionUpdate::pslot10(Int id)
+{
+	ProductionEntry *production;
+	Bool completed;
+	for (production = m_productionQueue; ; production = production->m_next)
+	{
+		if (!production)
+			return;
+		completed = production->m_unk0x14 >= 100.0f && m_spawnedObjectID != INVALID_ID;
+		if (production->m_unk0x10 == id && (m_unk0x11D || !completed))
+			break;
+	}
+	Player *player = getObject()->getControllingPlayer();
+	if (!completed)
+	{
+		player->getMoney()->deposit(production->m_unk0x28, player->getScoreKeeper(), true);
+		player->getScoreKeeper()->addScoredAmount(production->m_unk0x08, -production->m_unk0x28);
+	}
+	if (production->m_unk0x04 == 3)
+		player->m_unitRevivalTracker.productionSystemCancelUnitCreate(production->m_unk0x10);
+	rva0049D57F(production);
+	::delete production;
+}
 
 // FUNCTION: BFME2 0x0049DD0B size=45 name=?Rva0049DD0BConstruct@@YAXPAXPBX@Z evidence=?:placeholder tier=A
 

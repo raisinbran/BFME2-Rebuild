@@ -9,6 +9,7 @@
 #include "Common/Xfer.h"
 #include "Common/GlobalData.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/ObjectTypes.h"
 
 // Logic frames per second as a real (VA 0x00DBA4F4, after the msec-per-frame factor).
 extern Real LOGICFRAMES_PER_SECONDS_REAL;
@@ -33,6 +34,18 @@ void ArmySummary::rva0040C985(Int frame)
 }
 
 // FUNCTION: BFME2 0x0040C9A4 size=80 name=?rva0040C9A4@ArmySummary@@QAEMXZ evidence=?:placeholder tier=A
+Real ArmySummary::rva0040C9A4()
+{
+	Int duration = m_engageEndFrame - m_engageStartFrame;
+	if (duration <= 0)
+		duration = 1;
+	Real elapsed = TheGameLogic->m_frame - m_engageStartFrame;
+	Real total = duration;
+	Real progress = elapsed / total;
+	if (progress > 1.0)
+		return 1.0f;
+	return progress;
+}
 
 // FUNCTION: BFME2 0x0040C9F4 size=21 name=?rva0040C9F4@ArmySummary@@QAEHXZ evidence=?:placeholder tier=A
 Int ArmySummary::rva0040C9F4()
@@ -92,6 +105,20 @@ void ArmySummary::rva0040CA3A(Int seconds)
 // FUNCTION: BFME2 0x0040CC1B size=33 name=?findBySecond@Rva0040CC1BIndexedField@@QBEHH@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x0040CC3C size=83 name=?HasDelayedCarryoverUnitOfTypes@ArmySummary@@QAE_NPAVObjectTypes@@@Z evidence=N:ledger tier=A
+Bool ArmySummary::HasDelayedCarryoverUnitOfTypes(ObjectTypes *types)
+{
+	if (types->getListSize() == 0)
+		return FALSE;
+
+	_STL::vector<ScienceType>::const_iterator end = m_sciences.end();
+	for (_STL::vector<ScienceType>::const_iterator it = m_sciences.begin(); it != end; ++it)
+	{
+		ArmySummaryEntry *entry = findEntry(*it);
+		if (entry && types->isInSet(entry->m_unitTemplateName))
+			return TRUE;
+	}
+	return FALSE;
+}
 
 // FUNCTION: BFME2 0x0040CC8F size=55 name=?rva0040CC8F@ArmySummary@@QAEXXZ evidence=?:placeholder tier=A
 
@@ -102,6 +129,13 @@ void ArmySummary::rva0040CA3A(Int seconds)
 // FUNCTION: BFME2 0x0040CF55 size=60 name=?sumUnflagged@Rva0040CF55Owner@@QBEHXZ evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x0040CF91 size=54 name=?bfmeVal1038@BfmeY1038@@QAEHXZ evidence=N:ledger tier=A
+Int ArmySummary::bfmeVal1038()
+{
+	Int total = 0;
+	for (UnsignedInt i = 0; i < m_entries.size(); ++i)
+		total += m_entries[i].entry.get()->GetCommandPointSize();
+	return total;
+}
 
 // FUNCTION: BFME2 0x0040CFC7 size=56 name=?rva0040CFC7@Rva0040CFC7@@QAEXPAVRva0040CFC7Pred@@@Z evidence=?:placeholder tier=A
 

@@ -8,11 +8,16 @@
 // Hypothesis rules: hypothesis:cohesion, hypothesis:padding
 #include "Common/AsciiString.h"
 #include "Common/File.h"
+#include "Common/FileSystem.h"
 #include "Common/Xfer.h"
 #include "Common/INI.h"
 #include "Common/GameLOD.h"
 #include "GameClient/ProjectedShadowManager.h"
 #include "MilesAudioDevice/MilesAudioManager.h"
+#include "GameClient/View.h"
+#include "GameClient/LivingWorld.h"
+#include "GameClient/Display.h"
+#include "Common/ICoord2D.h"
 extern "C" __declspec(dllimport) long __stdcall InterlockedDecrement(volatile long *);
 
 // The reverb room types by name, indexed by their type value.
@@ -102,6 +107,10 @@ void XferMusicSystem(Xfer *xfer, void *value)
 // FUNCTION: BFME2 0x00050D18 size=9 name=?get@Rva0050D18CmpBoolField@@QBE_NXZ evidence=?:placeholder tier=B hypothesis:cohesion
 
 // FUNCTION: BFME2 0x00050D21 size=9 name=?atLeastFive_Rva00050D21@@YAII@Z evidence=?:placeholder tier=B hypothesis:cohesion
+unsigned int isAtLeastFive(unsigned int value)
+{
+	return value >= 5;
+}
 
 // FUNCTION: BFME2 0x00050D2A size=10 name=?rva00050D2A@Rva00050D2A@@QAEXXZ evidence=?:placeholder tier=B hypothesis:cohesion
 
@@ -132,6 +141,10 @@ void XferMusicSystem(Xfer *xfer, void *value)
 // FUNCTION: BFME2 0x00050E1C size=41 name=?Rva00050E1CEqual@@YG_NPBX0@Z evidence=?:placeholder tier=B hypothesis:cohesion
 
 // FUNCTION: BFME2 0x00050E45 size=13 name=?Rva00050E45OrInto@@YAXPAIPBI@Z evidence=?:placeholder tier=B hypothesis:cohesion
+void orBitsInto(unsigned int *destination, const unsigned int *source)
+{
+	*destination |= *source;
+}
 
 // FUNCTION: BFME2 0x00050E6E size=19 name=?bfmeGoDWH@BfmeThingDWH@@QAEXXZ evidence=N:ledger tier=B hypothesis:cohesion
 
@@ -222,6 +235,10 @@ void MilesAudioManager::invalidateListenerPosition()
 }
 
 // FUNCTION: BFME2 0x00051173 size=8 name=?reset@MilesAudioManager@@UAEXXZ evidence=N:ledger tier=B hypothesis:cohesion
+void MilesAudioManager::reset()
+{
+	resetForViews(1);
+}
 
 // FUNCTION: BFME2 0x0005117B size=72 name=?rva0005117B@Rva0005117B@@QAEMM@Z evidence=?:placeholder tier=B hypothesis:cohesion
 
@@ -282,6 +299,10 @@ void MilesAudioManager::setMaxAmbientStreams()
 }
 
 // FUNCTION: BFME2 0x000515A4 size=7 name=?rva000515A4@MilesAudioManager@@UBEEXZ evidence=?:placeholder tier=A
+bool MilesAudioManager::isHeadphonesForced() const
+{
+	return m_headphonesForced;
+}
 
 // FUNCTION: BFME2 0x000515AB size=8 name=?rva000515AB@MilesAudioManager@@UAEXXZ evidence=?:placeholder tier=A
 void MilesAudioManager::beginDeferredAudioStarts()
@@ -303,6 +324,18 @@ void MilesAudioManager::endDeferredAudioStarts(int skipFade)
 // FUNCTION: BFME2 0x0005160F size=64 name=?Rva0005160FGet@MilesAudioManager@@QAE?AUBfmeEventPositionView@@PAVAudioEventRTS@@AA_N@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x0005164F size=61 name=?rva0005164F@MilesAudioManager@@UAEEE@Z evidence=?:placeholder tier=A
+bool MilesAudioManager::isOn(int affect) const
+{
+	if (affect & 1)
+		return m_musicOn;
+	if (affect & 2)
+		return m_soundOn;
+	if (affect & 4)
+		return m_sound3DOn;
+	if (affect & 0x10)
+		return m_extraAffectOn;
+	return m_speechOn;
+}
 
 // FUNCTION: BFME2 0x0005168C size=99 name=?rva0005168C@MilesAudioManager@@UAEXEE@Z evidence=?:placeholder tier=A
 
@@ -325,10 +358,22 @@ void MilesAudioManager::endDeferredAudioStarts(int skipFade)
 // FUNCTION: BFME2 0x00051888 size=14 name=?rva00051888@Rva00051888@@QAEHXZ evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x00051896 size=7 name=?rva00051896@MilesAudioManager@@UBEEXZ evidence=?:placeholder tier=A
+bool MilesAudioManager::isMusicPlayingFromCD() const
+{
+	return m_musicPlayingFromCD;
+}
 
 // FUNCTION: BFME2 0x0005189D size=7 name=?rva0005189D@MilesAudioManager@@UBEHXZ evidence=?:placeholder tier=A
+int MilesAudioManager::getViewFocus() const
+{
+	return m_viewFocus;
+}
 
 // FUNCTION: BFME2 0x000518A4 size=14 name=?rva000518A4@MilesAudioManager@@UAEHH@Z evidence=?:placeholder tier=A
+int MilesAudioManager::getActiveMusicSystem(int viewType)
+{
+	return m_activeMusicSystem[viewType];
+}
 
 // FUNCTION: BFME2 0x000518B2 size=6 name=?name@MilesAudioManager@@QBEPBDXZ evidence=N:ledger tier=A
 const char *MilesAudioManager::name() const
@@ -337,6 +382,13 @@ const char *MilesAudioManager::name() const
 }
 
 // FUNCTION: BFME2 0x000518B8 size=40 name=?streamingFileOpen@@YGIPBDPAI@Z evidence=N:ledger tier=A
+// Miles stream open callback: the opened File becomes the Miles file handle.
+unsigned int __stdcall streamingFileOpen(const char *fileName, unsigned int *fileHandle)
+{
+	File *file = TheFileSystem->openFile(fileName, File::READ | File::BINARY | File::STREAMING);
+	*fileHandle = (unsigned int)file;
+	return file != NULL;
+}
 
 // FUNCTION: BFME2 0x000518E0 size=12 name=?Rva000518E0Thunk@@YGXPAX@Z evidence=?:placeholder tier=A
 void W3DShadowManager::removeShadow(Shadow *shadow)
@@ -511,6 +563,61 @@ int __fastcall getAppropriateStreamLoopCount(void *, const AudioEventRTS *event)
 // FUNCTION: BFME2 0x00052917 size=51 name=?rva00052917@MilesAudioManager@@UAEHXZ evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x0005294A size=499 name=?getScreenToTerrainPositions@MilesAudioManager@@UAEXPAVScreenToTerrainSet@@@Z evidence=N:ledger tier=A
+void MilesAudioManager::getScreenToTerrainPositions(ScreenToTerrainSet *positions)
+{
+	ICoord2D screen;
+	switch (m_viewFocus)
+	{
+	case 1:
+		if (TheLivingWorld && TheDisplay)
+		{
+			screen.x = TheDisplay->getWidth() / 2;
+			screen.y = TheDisplay->getHeight() / 2;
+			positions->m_points[0].m_valid = true;
+			TheLivingWorld->screenToTerrain(&screen, &positions->m_points[0].m_position);
+			screen.x = 0;
+			screen.y = 0;
+			positions->m_points[1].m_valid = true;
+			TheLivingWorld->screenToTerrain(&screen, &positions->m_points[1].m_position);
+			screen.y = TheDisplay->getHeight() - 1;
+			positions->m_points[2].m_valid = true;
+			TheLivingWorld->screenToTerrain(&screen, &positions->m_points[2].m_position);
+			screen.x = TheDisplay->getWidth() - 1;
+			positions->m_points[3].m_valid = true;
+			TheLivingWorld->screenToTerrain(&screen, &positions->m_points[3].m_position);
+			screen.y = 0;
+			positions->m_points[4].m_valid = true;
+			TheLivingWorld->screenToTerrain(&screen, &positions->m_points[4].m_position);
+			return;
+		}
+		break;
+	case 0:
+		if (TheTacticalView)
+		{
+			screen.x = TheTacticalView->getWidth() / 2;
+			screen.y = TheTacticalView->getHeight() / 2;
+			positions->m_points[0].m_valid = TheTacticalView->screenToTerrain(&screen, &positions->m_points[0].m_position, false);
+			screen.x = 0;
+			screen.y = 0;
+			positions->m_points[1].m_valid = TheTacticalView->screenToTerrain(&screen, &positions->m_points[1].m_position, false);
+			screen.y = TheTacticalView->getHeight() - 1;
+			positions->m_points[2].m_valid = TheTacticalView->screenToTerrain(&screen, &positions->m_points[2].m_position, false);
+			screen.x = TheTacticalView->getWidth() - 1;
+			positions->m_points[3].m_valid = TheTacticalView->screenToTerrain(&screen, &positions->m_points[3].m_position, false);
+			screen.y = 0;
+			positions->m_points[4].m_valid = TheTacticalView->screenToTerrain(&screen, &positions->m_points[4].m_position, false);
+			return;
+		}
+		break;
+	}
+	for (int i = 0; i < 5; ++i)
+	{
+		positions->m_points[i].m_valid = false;
+		positions->m_points[i].m_position.x = 0.0f;
+		positions->m_points[i].m_position.y = 0.0f;
+		positions->m_points[i].m_position.z = 0.0f;
+	}
+}
 
 // FUNCTION: BFME2 0x00052B53 size=971 name=?recalculateMicrophone@MilesAudioManager@@QAEXXZ evidence=N:ledger tier=A
 

@@ -36,6 +36,19 @@ struct GapRecordCursor
 	GapRecord *position;
 };
 
+// Contiguous array of GapRecords: begin, end and end of storage.
+struct GapRecordVector
+{
+	GapRecord *m_begin;
+	GapRecord *m_end;
+	GapRecord *m_capacityEnd;
+
+	GapRecord *elementAt(Int index);
+	GapRecord *lastElement();
+	Int size() const;
+	Int capacity() const;
+};
+
 void advanceCursor(GapRecordCursor &cursor, Int count);
 Int cursorDistance(const GapRecordCursor &from, const GapRecordCursor &to);
 
@@ -54,6 +67,7 @@ public:
 	Bool isStarted() const { return m_started; }
 	Bool isCurrentMissionWon() const { return m_currentMissionWon; }
 	Bool isUnknownFlagSet() const { return m_unknownC1; }
+	void setUnknownFlag() { m_unknownC1 = true; }
 
 protected:
 	virtual void loadPostProcess();
@@ -83,9 +97,11 @@ public:
 	Bool isCampaignStarted();
 	Bool isCurrentMissionWon();
 	Bool isUnknownFlagSet();
+	void setUnknownFlag();
 	void onMissionCompleteIfStarted();
 	void onCurrentMissionWon();
 	void addCarryoverStuffToMap();
+	void releaseCurrentCampaign();									// 0x001EB0B1: deletes and clears the pointer at +0x10
 	void restartCurrentCampaignMission();							// (AptCampaignMenu::OnBttnLastMission 0x0052119F calls it)
 
 	virtual void init() {}											// SubsystemInterface slot 1: the shared empty body

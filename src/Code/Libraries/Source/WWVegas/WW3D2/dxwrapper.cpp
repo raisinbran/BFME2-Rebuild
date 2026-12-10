@@ -10,6 +10,8 @@
 #include <d3dx9tex.h>
 #include "WW3D2/DX8Caps.h"
 #include "WW3D2/dxwrapper.h"
+#include "WW3D2/W3DRadarResetSurface.h"
+#include "WW3D2/SurfaceClassInline.h"
 #include "WW3D2/SortingRendererClass.h"
 #include "WW3D2/DX8WrapperRenderState.h"
 #include "WW3D2/VertexBufferClass.h"
@@ -1413,6 +1415,13 @@ void Log_DX8_ErrorCode(unsigned res)
 }
 
 // FUNCTION: BFME2 0x0011F4B0 size=73 name=?BFME2Set_Texture@@YAXIABUBFME2TextureRef@@@Z evidence=N:ledger tier=A
+void DXWrapper::Set_Texture(unsigned int stage, const TextureBaseClass &texture)
+{
+	if (texture != render_state.Textures[stage]) {
+		render_state.Textures[stage].Assign(texture);
+		render_state_changed |= (TEXTURE0_CHANGED << stage);
+	}
+}
 
 // FUNCTION: BFME2 0x0011F500 size=31 name=?Rva0011F500@@YAHXZ evidence=?:placeholder tier=A
 // Whether the calling thread may use the device without waiting: it owns the mutex, or nobody does.
@@ -1751,6 +1760,20 @@ void DXWrapper::Compute_Caps(WW3DFormat display_format)
 }
 
 // FUNCTION: BFME2 0x00120850 size=228 name=?Set_Render_Target_With_Z@DXWrapper@@SAXPAVTextureClass@@PAVZTextureClass@@@Z evidence=N:ledger tier=A
+void DXWrapper::Set_Render_Target_With_Z(TextureClass *texture, ZTextureClass *ztexture)
+{
+	SurfaceClass d3d_surf = texture->Get_Surface_Level();
+	if (d3d_surf.Peek_Surface() == 0)
+		return;
+	SurfaceClass d3d_zbuf;
+	if (ztexture->Has_Factory())
+		d3d_zbuf = ztexture->Get_Surface_Level();
+	if (d3d_zbuf.Peek_Surface() != 0)
+		Set_Render_Target(d3d_surf.Peek_Surface(), d3d_zbuf.Peek_Surface());
+	else
+		Set_Render_Target(d3d_surf.Peek_Surface(), true);
+	IsRenderToTexture = true;
+}
 
 // FUNCTION: BFME2 0x00120940 size=64 name=?Set_Render_Target@DXWrapper@@SAXPAUIDirect3DSwapChain9@@@Z evidence=N:ledger tier=A
 void DXWrapper::Set_Render_Target(IDirect3DSwapChain9 *swap_chain)

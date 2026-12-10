@@ -1,10 +1,13 @@
 // cl: /O1
+// platformsdk
 // Portions derived from Command & Conquer Generals and Command & Conquer Generals Zero Hour, (c) Electronic Arts Inc., GPL-3.0-or-later; see LICENSE and NOTICE.
 #include "GameClient/W3DWaterTracks.h"
 #include "WW3D2/IndexBufferClass.h"
 #include "WW3D2/VertexBufferClass.h"
 #include "WW3D2/VertexFormats.h"
 #include "WW3D2/VertexMaterialClass.h"
+#include <windows.h>
+#include <mmsystem.h>
 
 #define REF_PTR_RELEASE(x) { if (x) { (x)->Release_Ref(); (x) = NULL; } }
 #define WATER_VB_PAGES	1000
@@ -141,8 +144,41 @@ void WaterTracksRenderSystem::ReAcquireResources(void)
 }
 
 // FUNCTION: BFME2 0x000FE188 size=36 name=?rva000FE188@WaterTracksRenderSystem@@QAEXXZ evidence=?:placeholder tier=B hypothesis:Z
+void WaterTracksRenderSystem::reset(void)
+{
+	WaterTracksObj *nextMod, *mod;
+
+	// release unbound tracks that may still be fading out
+	mod = m_usedModules;
+
+	while (mod)
+	{
+		nextMod = mod->m_nextSystem;
+		mod->m_bound = false;
+		unbindTrack(mod);
+		mod = nextMod;
+	}
+	m_usedModules = NULL;
+}
 
 // FUNCTION: BFME2 0x000FE1AC size=91 name=?rva000FE1AC@WaterTracksRenderSystem@@QAEXXZ evidence=?:placeholder tier=B hypothesis:K
+
+void WaterTracksRenderSystem::update(void)
+{
+	static int lastTime = timeGetTime();
+	WaterTracksObj *mod = m_usedModules;
+	int timeDiff = timeGetTime() - lastTime;
+	lastTime += timeDiff;
+	while (mod)
+	{
+		WaterTracksObj *nextMod = mod->m_nextSystem;
+		if (mod->m_bound)
+			mod->m_elapsedMs += 33;
+		else
+			unbindTrack(mod);
+		mod = nextMod;
+	}
+}
 
 static inline bool equalVector2(const Vector2 &a, const Vector2 &b)
 {
@@ -170,6 +206,34 @@ WaterTracksObj *WaterTracksRenderSystem::findTrack(Vector2 &start, Vector2 &end,
 // FUNCTION: BFME2 0x000FE290 size=19 name=?bfmeResetSH@BfmeThingSH@@QAEXXZ evidence=N:ledger tier=B hypothesis:K
 
 // FUNCTION: BFME2 0x000FE2A3 size=182 name=??0BfmeThingSH@@QAE@XZ evidence=N:ledger tier=B hypothesis:K
+WaterTracksObj::WaterTracksObj(void)
+{
+	m_type = (waveType)0;
+	m_x = 2;
+	m_y = 2;
+	m_bound = false;
+	m_initTimeOffset = 0;
+	m_fadeMs = 1;
+	m_totalMs = 0;
+	m_elapsedMs = 0;
+	m_waveInitialWidth = 0.0f;
+	m_waveInitialHeight = 0.0f;
+	m_waveFinalWidth = 1.0f;
+	m_waveFinalWidthPeakFrac = 0.0f;
+	m_waveFinalHeight = 1.0f;
+	m_initialVelocity = 1.0f;
+	m_waveDistance = 0.0f;
+	m_timeToReachBeach = 1.0f;
+	m_frontSlowDownAcc = -1.0f;
+	m_timeToStop = 1.0f;
+	m_timeToRetreat = 1.0f;
+	m_backSlowDownAcc = 0.0f;
+	m_timeToCompress = 0.0f;
+	m_flipU = 0.0f;
+	m_nextSystem = NULL;
+	m_prevSystem = NULL;
+}
+
 
 // FUNCTION: BFME2 0x000FE359 size=16 name=?Get_Obj_Space_Bounding_Sphere@WaterTracksObj@@UBEXAAVSphereClass@@@Z evidence=N:ledger tier=B hypothesis:K
 void WaterTracksObj::Get_Obj_Space_Bounding_Sphere(SphereClass &sphere) const
@@ -178,14 +242,19 @@ void WaterTracksObj::Get_Obj_Space_Bounding_Sphere(SphereClass &sphere) const
 }
 
 // FUNCTION: BFME2 0x000FE369 size=16 name=?Get_Obj_Space_Bounding_Box@WaterTracksObj@@UBEXAAURegion3D@@@Z evidence=N:ledger tier=B hypothesis:K
-void WaterTracksObj::Get_Obj_Space_Bounding_Box(AABoxClass &aabox) const
+void WaterTracksObj::Get_Obj_Space_Bounding_Box(Region3D &region) const
 {
-	aabox = m_boundingBox;
+	region = m_boundingBox;
 }
 
 // FUNCTION: BFME2 0x000FE379 size=1411 name=?init@WaterTracksObj@@QAEXMMAAVVector2@@0PADHPAX@Z evidence=N:ledger tier=A
 
 // FUNCTION: BFME2 0x000FE8FC size=17 name=?rva000FE8FC@WaterTracksRenderSystem@@QAEXPAUFeNode@@@Z evidence=?:placeholder tier=A
+void WaterTracksRenderSystem::releaseTrack(WaterTracksObj *mod)
+{
+	mod->m_bound = false;
+	unbindTrack(mod);
+}
 
 // FUNCTION: BFME2 0x000FE90D size=46 name=??0WaterTracksRenderSystem@@QAE@XZ evidence=N:ledger tier=A
 WaterTracksRenderSystem::WaterTracksRenderSystem(void)

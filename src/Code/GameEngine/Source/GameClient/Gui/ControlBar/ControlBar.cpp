@@ -27,6 +27,7 @@
 #include "Common/AsciiString.h"
 #include "Common/NameKeyGenerator.h"
 #include "GameClient/GameWindowManager.h"
+#include "GameClient/WindowLayout.h"
 #include "GameClient/AnimateWindowManager.h"
 // VA 0x00E01D0C (no map name; role name): set when a reloaded CommandSet or CommandButton block replaced an existing object, read by attemptReload 0x0031E7F0 to ask for a restart.
 extern bool ControlBarReloadNeedsRestart;
@@ -347,6 +348,23 @@ void ControlBar::hideSpecialPowerShortcut( void )
 }
 
 // FUNCTION: BFME2 0x0031AFDE size=83 name=?rva0031AFDE@Rva0031AFDE@@QAEHXZ evidence=?:placeholder tier=A
+int ControlBar::toggleDestroySelectedGroup()
+{
+	switch (field29C)
+	{
+	case 0:
+		field29C = 1;
+		break;
+	case 1:
+		field29C = 0;
+		break;
+	}
+
+	GameMessage *msg = TheMessageStream->appendMessage(GameMessage::MSG_DESTROY_SELECTED_GROUP);
+	msg->appendBooleanArgument(true);
+	TheInGameUI->deselectAllDrawables();
+	return field29C;
+}
 
 // FUNCTION: BFME2 0x0031B05B size=115 name=?rva0031B05B@ControlBar@@QAEPAVCommandSet@@PAV2@@Z evidence=?:placeholder tier=A
 CommandSet *ControlBar::newCommandSetOverride(CommandSet *commandSet)
@@ -528,6 +546,58 @@ void ControlBar::rva0031BAB1()
 }
 
 // FUNCTION: BFME2 0x0031BAC3 size=658 name=?rva0031BAC3@ControlBar@@QAEXPAVPlayer@@@Z evidence=?:placeholder tier=A
+void ControlBar::rva0031BAC3(Player *player)
+{
+	int i;
+	for (i = 0; i < 5; ++i)
+	{
+		m_specialPowerShortcutButtonParents[i] = 0;
+		m_specialPowerShortcutButtons[i] = 0;
+	}
+
+	if (m_specialPowerLayout)
+	{
+		m_specialPowerLayout->destroyWindows();
+		::delete m_specialPowerLayout;
+		m_specialPowerLayout = 0;
+	}
+	m_specialPowerShortcutParent = 0;
+	m_currentlyUsedSpecialPowersButtons = 0;
+	const PlayerTemplate *pt = player->getPlayerTemplate();
+
+	if (!pt || !player->isLocalPlayer()
+		|| pt->m_specialPowerShortcutButtonCount == 0
+		|| pt->m_specialPowerShortcutWinName.isEmpty()
+		|| !player->isPlayerActive())
+		return;
+	m_currentlyUsedSpecialPowersButtons = pt->m_specialPowerShortcutButtonCount;
+	AsciiString layoutName, tempName, windowName, parentName;
+	layoutName = pt->m_specialPowerShortcutWinName;
+	m_specialPowerLayout = TheWindowManager->winCreateLayout(layoutName);
+	m_specialPowerLayout->hide(true);
+
+	tempName = layoutName;
+	tempName.concat(":GenPowersShortcutBarParent");
+	NameKeyType id = TheNameKeyGenerator->nameToKey(tempName);
+	m_specialPowerShortcutParent = TheWindowManager->winGetWindowFromId(0, id);
+
+	tempName = layoutName;
+	tempName.concat(":ButtonCommand%d");
+	parentName = layoutName;
+	parentName.concat(":ButtonParent%d");
+	m_currentlyUsedSpecialPowersButtons = pt->m_specialPowerShortcutButtonCount < 5 ? pt->m_specialPowerShortcutButtonCount : 5;
+	for (i = 0; i < m_currentlyUsedSpecialPowersButtons; i++)
+	{
+		windowName.format(&tempName, i + 1);
+		id = TheNameKeyGenerator->nameToKey(windowName.str());
+		m_specialPowerShortcutButtons[i] = TheWindowManager->winGetWindowFromId(m_specialPowerShortcutParent, id);
+		m_specialPowerShortcutButtons[i]->winSetStatus(0x200000);
+
+		windowName.format(&parentName, i + 1);
+		id = TheNameKeyGenerator->nameToKey(windowName.str());
+		m_specialPowerShortcutButtonParents[i] = TheWindowManager->winGetWindowFromId(m_specialPowerShortcutParent, id);
+	}
+}
 
 // FUNCTION: BFME2 0x0031BDC1 size=45 name=?Rva0031BDC1Construct@@YAXPAXPBX@Z evidence=?:placeholder tier=A
 

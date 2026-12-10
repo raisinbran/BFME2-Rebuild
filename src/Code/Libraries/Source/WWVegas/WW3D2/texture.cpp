@@ -6,6 +6,7 @@
 #include <stddef.h>
 #include <string.h>
 #include <d3d9.h>
+#include <d3dx9tex.h>
 #include <vector>
 #include "sys_util/Synchronization.h"
 #include "WW3D2/DX8DeviceLock.h"
@@ -13,6 +14,7 @@
 #include "WW3D2/WW3D.h"
 #include "WW3D2/TextureAsset.h"
 #include "Common/File.h"
+#include "GameClient/W3DRadar.h"
 
 #include "WW3D2/ww3dformat.h"
 
@@ -176,8 +178,38 @@ void TextureAsset::Impl::Load(void)
 // FUNCTION: BFME2 0x00131821 size=324 name=?loadVolumeSlices@Rva0013107A@@QAEXXZ evidence=?:placeholder tier=B hypothesis:K
 
 // FUNCTION: BFME2 0x00131965 size=159 name=?loadVolume@Rva0013107A@@QAEXXZ evidence=?:placeholder tier=B hypothesis:K
+void TextureAsset::Impl::LoadVolume(void)
+{
+	DX8DeviceLock deviceLock;
+	IDirect3DVolumeTexture9 *texture = NULL;
+	if (FAILED(D3DXCreateVolumeTextureFromFileInMemoryEx(DXWrapper::D3DDevice, m_fileData, m_fileSize, m_unk28[0], m_unk28[1], m_unk28[2], m_unk44, 0, static_cast<D3DFORMAT>(m_unk4C), D3DPOOL_MANAGED, D3DX_DEFAULT, D3DX_DEFAULT, 0, NULL, NULL, &texture)))
+		texture = NULL;
+	if (texture != NULL) {
+		D3DVOLUME_DESC desc;
+		texture->GetLevelDesc(0, &desc);
+		m_unk4C = desc.Format;
+		texture->QueryInterface(IID_IDirect3DBaseTexture9, static_cast<LPVOID *>((LPVOID)&D3DTexture));
+		texture->Release();
+		texture = NULL;
+	}
+}
 
 // FUNCTION: BFME2 0x00131A04 size=153 name=?loadCube@Rva0013107A@@QAEXXZ evidence=?:placeholder tier=B hypothesis:K
+void TextureAsset::Impl::LoadCube(void)
+{
+	DX8DeviceLock deviceLock;
+	IDirect3DCubeTexture9 *texture = NULL;
+	if (FAILED(D3DXCreateCubeTextureFromFileInMemoryEx(DXWrapper::D3DDevice, m_fileData, m_fileSize, m_unk28[0], m_unk44, 0, static_cast<D3DFORMAT>(m_unk4C), D3DPOOL_MANAGED, D3DX_DEFAULT, D3DX_DEFAULT, 0, NULL, NULL, &texture)))
+		texture = NULL;
+	if (texture != NULL) {
+		D3DSURFACE_DESC desc;
+		texture->GetLevelDesc(0, &desc);
+		m_unk4C = desc.Format;
+		texture->QueryInterface(IID_IDirect3DBaseTexture9, static_cast<LPVOID *>((LPVOID)&D3DTexture));
+		texture->Release();
+		texture = NULL;
+	}
+}
 
 // FUNCTION: BFME2 0x00131A9D size=88 name=?Get_Bits_Per_Pixel@@YIIW4WW3DFormat@@@Z evidence=N:ledger tier=B hypothesis:K
 unsigned __fastcall Get_Bits_Per_Pixel(WW3DFormat format)
@@ -422,10 +454,57 @@ int TextureBaseClass::Get_Impl_Unk3C() const
 // FUNCTION: BFME2 0x0013289D size=236 name=?Get_Surface_Level@CursorTextureSlot@@QAE?AVW3DRadarResetSurface@@H@Z evidence=N:ledger tier=A
 
 // FUNCTION: BFME2 0x00132989 size=266 name=?FillLevelSurfaces@CursorTextureSlot@@QAEXXZ evidence=N:ledger tier=A
+void CursorTextureSlot::FillLevelSurfaces()
+{
+	TextureAsset::Factory *factory = static_cast<TextureAsset::Factory *>(m_factory);
+	if (factory == NULL || !factory->IsLoaded() || factory->m_impl->D3DTexture == NULL)
+		return;
+	int levels = factory->m_impl->D3DTexture->GetLevelCount();
+	for (int level = 1; level < levels; level++) {
+		float red;
+		float green;
+		float blue;
+		switch (level) {
+		case 1:
+			red = 1.0f;
+			green = 0.0f;
+			blue = 0.0f;
+			break;
+		case 2:
+			red = 0.0f;
+			green = 1.0f;
+			blue = 0.0f;
+			break;
+		case 3:
+			red = 0.0f;
+			green = 0.0f;
+			blue = 1.0f;
+			break;
+		default:
+			red = 1.0f;
+			green = 1.0f;
+			blue = 0.0f;
+			break;
+		}
+		Get_Surface_Level(level).TintSurface(red, green, blue);
+	}
+}
 
 // FUNCTION: BFME2 0x00132A93 size=101 name=?rva00132A93@Rva00132A93@@QAE_NPAX@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x00132AF8 size=139 name=?Apply@BfmeApplyTextureRef@@QAEXI@Z evidence=N:ledger tier=A
+void TextureAsset::Apply(unsigned int stage)
+{
+	Factory *factory = static_cast<Factory *>(m_factory);
+	if (factory == NULL) {
+		DXWrapper::Set_Texture(stage, NULL);
+	} else {
+		if (!factory->IsLoaded())
+			factory->LoadNow();
+		factory->m_impl->Apply(stage);
+		factory->Apply_Filter(stage);
+	}
+}
 
 // FUNCTION: BFME2 0x00132BD2 size=86 name=?Register@TextureAsset@@SAXPBD@Z evidence=N:ledger tier=A
 void TextureAsset::Register(const char *name)
@@ -482,6 +561,10 @@ void TextureAsset::Recreate_Device_Resources(void)
 // FUNCTION: BFME2 0x00132D5B size=21 name=?rva00132D5B@BfmeThing937B@@QAEXXZ evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x00132D70 size=25 name=?Get_Surface_Level@CursorTextureSlot@@QAE?AVW3DRadarResetSurface@@XZ evidence=N:ledger tier=A
+W3DRadarResetSurface CursorTextureSlot::Get_Surface_Level()
+{
+	return Get_Surface_Level(0);
+}
 
 // FUNCTION: BFME2 0x00132D89 size=237 name=?Get@TextureAsset@@SA?AVBFME2ParticleTextureHandle@@PBDHH@Z evidence=N:ledger tier=A
 
