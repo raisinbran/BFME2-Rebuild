@@ -1,0 +1,64 @@
+{
+  "base_tree": "d34c8369b73ec9524e4dd90e72777b58e93c92c5",
+  "gates": [
+    {
+      "findings": [
+        {
+          "line": 1,
+          "message": "This path is maintainer-owned or outside the eligible source and header roots.",
+          "path": ".github/workflows/fork-precheck.yml",
+          "remedy": "Keep this pull request in existing C/C++ source and eligible headers. Ask a maintainer for other changes.",
+          "rule": "G1"
+        }
+      ],
+      "id": "G1",
+      "label": "Paths",
+      "status": "fail"
+    },
+    {
+      "findings": [],
+      "id": "G2",
+      "label": "Generated annotations",
+      "status": "pass"
+    },
+    {
+      "findings": [],
+      "id": "G3",
+      "label": "Forbidden constructs",
+      "status": "pass"
+    },
+    {
+      "findings": [],
+      "id": "G4",
+      "label": "Stand-in types",
+      "status": "pass"
+    },
+    {
+      "findings": [],
+      "id": "G5",
+      "label": "Comments",
+      "status": "pass"
+    },
+    {
+      "findings": [],
+      "id": "G6",
+      "label": "One item",
+      "status": "pass"
+    },
+    {
+      "findings": [],
+      "id": "G7",
+      "label": "One definition",
+      "status": "pass"
+    },
+    {
+      "findings": [],
+      "id": "G8",
+      "label": "Address names",
+      "status": "pass"
+    }
+  ],
+  "head_tree": "072d8177f2ea00fbbc6b9e9d86d79e700c807ccd",
+  "policy_sha256": "ce720ee2b442d3c0faea60d8a4e77f404989bbfe2093db391a021c4b1fe5e347",
+  "status": "fail"
+}
