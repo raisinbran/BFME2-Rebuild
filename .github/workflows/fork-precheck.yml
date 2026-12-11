@@ -1,51 +1,362 @@
-name: Fork VC++ 7.1 pre-check (claude.ai/code)
-
-# Runs ONLY on contributor forks so cloud sandboxes like claude.ai/code (which
-# can only attach the contributor's fork and lack local Wine/Docker) get full
-# G1-G8 source-rule + Visual C++ 7.1 byte-match feedback automatically.
-#
-# After pushing a branch to your fork, fetch the verdict purely via git:
-#   git fetch origin refs/precheck/<branch> && git show FETCH_HEAD:report.md
-
+name: Recover existing owner PRs (verified only)
 on:
-  push:
-    branches-ignore:
-      - main
-      - 'ci-feedback/**'
   workflow_dispatch:
-
+  push:
+    branches:
+      - cloud-precheck/recover-open-prs-20261210
 permissions: {}
-
 concurrency:
-  group: bfme2-fork-precheck-${{ github.ref }}
-  cancel-in-progress: true
-
+  group: recover-existing-owner-prs
+  cancel-in-progress: false
 jobs:
-  precheck:
-    name: Gate + VC++ 7.1 pre-check on fork
-    if: github.repository != 'Open-BFME/BFME2-Rebuild'
+  recover:
+    if: github.repository == 'raisinbran/BFME2-Rebuild'
+    name: PR ${{ matrix.pr }} (${{ matrix.mode }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     permissions:
       contents: write
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        include:
+          - pr: 2308
+            branch: 'cod/fire-weapon-collide-data-constructor-20261210'
+            old: '12bca6088f0d46a6d418d1a0fa4636972a36c76d'
+            seed: '12bca6088f0d46a6d418d1a0fa4636972a36c76d'
+            targets: '00254A36'
+            mode: 'replay'
+            removed: ''
+          - pr: 1442
+            branch: 'cod/count-digits-20261201'
+            old: '8bc428b9f762de02bb98a0825d3bb1516e52bb3e'
+            seed: '691ad60e91b592d88984c4c700a2e7e04bfd3684'
+            targets: '0050E8BF,0050F3A0'
+            mode: 'count-caller'
+            removed: ''
+          - pr: 1418
+            branch: 'cod/game-logic-select-object-20261201'
+            old: '4d9cd598b39846c89f550c6d9bbab66cec4cd775'
+            seed: '4d9cd598b39846c89f550c6d9bbab66cec4cd775'
+            targets: '0023C924'
+            mode: 'replay'
+            removed: ''
+          - pr: 1373
+            branch: 'cod/gameengine-reset-20261201'
+            old: '1ef63437f6d02c15a36aec6225a8577ab43ad8a6'
+            seed: '1ef63437f6d02c15a36aec6225a8577ab43ad8a6'
+            targets: '00229708'
+            mode: 'replay'
+            removed: ''
+          - pr: 1308
+            branch: 'codex/hlod-update-sub-object-transforms-20261201'
+            old: '0217bed2bc9bb7b226cd7807456c5b838fb63f7e'
+            seed: 'ee5ffce1f32cb20143df1a0b021b7f8b35c259c8'
+            targets: '0019D640'
+            mode: 'pivot'
+            removed: ''
+          - pr: 1304
+            branch: 'cod/get-max-cell-height-20261201'
+            old: '8a35f1aba05df5fe036d07b155d0be48a2b78117'
+            seed: '8a35f1aba05df5fe036d07b155d0be48a2b78117'
+            targets: '00126082'
+            mode: 'replay'
+            removed: ''
+          - pr: 1158
+            branch: 'cod/function-minmax-aabox-transform-20261130'
+            old: 'e38d5d7ae8cf7df97cea5b5c8f3ee47c7897eaf9'
+            seed: 'e38d5d7ae8cf7df97cea5b5c8f3ee47c7897eaf9'
+            targets: '0019B020'
+            mode: 'replay'
+            removed: ''
+          - pr: 1132
+            branch: 'cod/run32-20261130'
+            old: '26411f4ad802b427637037c39c6887174262c235'
+            seed: '26411f4ad802b427637037c39c6887174262c235'
+            targets: '0004233A'
+            mode: 'replay'
+            removed: ''
+          - pr: 1084
+            branch: 'codex/model-condition-flags-range-20261129'
+            old: '65204da319dcb28e15bce17e2430189f0fb5f940'
+            seed: '65204da319dcb28e15bce17e2430189f0fb5f940'
+            targets: '004B65E4'
+            mode: 'replay'
+            removed: ''
+          - pr: 1068
+            branch: 'cod/run21-20261129'
+            old: 'c1cfe4d179fd4cbf60c9de7f8836017b9af9dd28'
+            seed: 'c1cfe4d179fd4cbf60c9de7f8836017b9af9dd28'
+            targets: '00709610'
+            mode: 'replay'
+            removed: ''
+          - pr: 1037
+            branch: 'cod/run9-20261129'
+            old: '02a5a8a1a79c529e5fab32a03a4fc4abfbef4b27'
+            seed: '02a5a8a1a79c529e5fab32a03a4fc4abfbef4b27'
+            targets: '006E00A0'
+            mode: 'replay'
+            removed: ''
+          - pr: 1034
+            branch: 'cod/run6-20261129'
+            old: '1b7948d0b984e2b963d20a0e631d16ef5e7c441d'
+            seed: '1b7948d0b984e2b963d20a0e631d16ef5e7c441d'
+            targets: '00154F70'
+            mode: 'replay'
+            removed: ''
+          - pr: 1031
+            branch: 'cod/bridge-cell-entry-point-20261129'
+            old: 'c2ade159d79cb8abc004341d15dec7f6be8ed257'
+            seed: 'c2ade159d79cb8abc004341d15dec7f6be8ed257'
+            targets: '0027CB7F'
+            mode: 'replay'
+            removed: ''
+          - pr: 1030
+            branch: 'cod/text-type-transition-draw-20261129'
+            old: '878cd2c1baa7958f1b10f2052e1d3cf5fb3e09c4'
+            seed: '878cd2c1baa7958f1b10f2052e1d3cf5fb3e09c4'
+            targets: '0035FF1D'
+            mode: 'replay'
+            removed: ''
+          - pr: 1025
+            branch: 'cod/teamprototype-production-condition-20261129'
+            old: 'aa38459041a8916d7833c5392134edfe83eaf657'
+            seed: 'aa38459041a8916d7833c5392134edfe83eaf657'
+            targets: '003A0E6E'
+            mode: 'replay'
+            removed: ''
+          - pr: 1023
+            branch: 'cod/function-pass5-20261129'
+            old: '99521bc0b2a11c50181fc86921f14c7a262bd08f'
+            seed: '99521bc0b2a11c50181fc86921f14c7a262bd08f'
+            targets: '00233B31'
+            mode: 'replay'
+            removed: ''
+          - pr: 1020
+            branch: 'cod/function-pass3-20261129'
+            old: '913b1f6069a72d0907b6673827188295d0c2cae6'
+            seed: '95fffebb34eaed64a68ef530e55f68f88c617a28'
+            targets: '004DE767'
+            mode: 'implicit'
+            removed: 'ObjectSMCHelper::~ObjectSMCHelper'
+          - pr: 1018
+            branch: 'codex/pathfinder-clip-20261129'
+            old: '8d6ede4eb1c73ca674a58b250072eb0edaad0ac0'
+            seed: '8d6ede4eb1c73ca674a58b250072eb0edaad0ac0'
+            targets: '0027C95B'
+            mode: 'replay'
+            removed: ''
+          - pr: 1017
+            branch: 'codex/ww3d-update-movie-capture-20261129'
+            old: '7c18b2320d98b9e5e9d51601621ae6969e41efac'
+            seed: '7c18b2320d98b9e5e9d51601621ae6969e41efac'
+            targets: '00117AD0'
+            mode: 'movie'
+            removed: ''
+          - pr: 1016
+            branch: 'codex/w3d-terrainlogic-init-20261129'
+            old: '41cfc21f8336dfc47c65b446d9b57ebdd41a2eb4'
+            seed: '41cfc21f8336dfc47c65b446d9b57ebdd41a2eb4'
+            targets: '00062B17'
+            mode: 'replay'
+            removed: ''
+          - pr: 1008
+            branch: 'codex/render2d-reset-sentence-data-20261128'
+            old: 'd38cb3f05b02904516e571c07e8e22670ff4f776'
+            seed: 'd38cb3f05b02904516e571c07e8e22670ff4f776'
+            targets: '00154F10'
+            mode: 'replay'
+            removed: ''
+          - pr: 976
+            branch: 'contrib/buildlist-parse-20261128'
+            old: '3660a059097e270b7f746c887f5128fc3d4288e9'
+            seed: '3660a059097e270b7f746c887f5128fc3d4288e9'
+            targets: '0032A942'
+            mode: 'replay'
+            removed: ''
+          - pr: 973
+            branch: 'contrib/controlbar-override-20261128'
+            old: '33b93bead43d7c0541fec9e20421b33f3108df19'
+            seed: '33b93bead43d7c0541fec9e20421b33f3108df19'
+            targets: '0024792F'
+            mode: 'replay'
+            removed: ''
+          - pr: 959
+            branch: 'codex/apt-math-clip-stack-unit-20261128'
+            old: '2cff7dcd318cdaf4428fc641d06af231f5bc7f78'
+            seed: '2cff7dcd318cdaf4428fc641d06af231f5bc7f78'
+            targets: '006DFEA0'
+            mode: 'replay'
+            removed: ''
+          - pr: 957
+            branch: 'codex/thingfactory-newdrawable-20261128'
+            old: 'cd22a57234134bd616095a6d6fabf1941a7ad34c'
+            seed: 'cd22a57234134bd616095a6d6fabf1941a7ad34c'
+            targets: '002CF21B'
+            mode: 'replay'
+            removed: ''
+          - pr: 956
+            branch: 'codex/bfme28-function'
+            old: '8d23f5aa1d83b448fafa27beedc605fdd7f5e135'
+            seed: '8d23f5aa1d83b448fafa27beedc605fdd7f5e135'
+            targets: '0027C79C'
+            mode: 'replay'
+            removed: ''
+          - pr: 951
+            branch: 'codex/next-small-function'
+            old: '2ea0bfdeec41ce707432ead5138b4b8d16e52485'
+            seed: '2ea0bfdeec41ce707432ead5138b4b8d16e52485'
+            targets: '0004D803,0004D855'
+            mode: 'radar'
+            removed: ''
+          - pr: 949
+            branch: 'codex/apt-array-atoi-or-zero'
+            old: '933c37c93e452cc50c864b7a5758e45b5e98db1b'
+            seed: '933c37c93e452cc50c864b7a5758e45b5e98db1b'
+            targets: '006D9760'
+            mode: 'replay'
+            removed: ''
+          - pr: 948
+            branch: 'codex/function-pass-20261127-b'
+            old: '992583d58535ae2d0f9ad9d4dcfebbbd0723c592'
+            seed: '992583d58535ae2d0f9ad9d4dcfebbbd0723c592'
+            targets: '0018A2F0'
+            mode: 'replay'
+            removed: ''
+          - pr: 941
+            branch: 'contrib/aabox-project-to-axis'
+            old: 'e0f4c2cc212021d15ae44fe7352e88e7d4d443a8'
+            seed: 'e0f4c2cc212021d15ae44fe7352e88e7d4d443a8'
+            targets: '007236F0'
+            mode: 'replay'
+            removed: ''
+          - pr: 913
+            branch: 'codex/cpudetect-init-os'
+            old: '1d964a6e7ed95370aaae1476af10de4a14bb1f7e'
+            seed: '1d964a6e7ed95370aaae1476af10de4a14bb1f7e'
+            targets: '006123F0'
+            mode: 'replay'
+            removed: ''
+          - pr: 834
+            branch: 'recover/ai-tactic-siege-destructor'
+            old: '58d9a8a768ada27e9ced51092b44b725ed8de7cc'
+            seed: 'ae62b834b724792657f96182def74d6dc2760c03'
+            targets: '005DC87B'
+            mode: 'implicit'
+            removed: 'AITacticSiege::~AITacticSiege'
+    env:
+      PR: ${{ matrix.pr }}
+      BRANCH: ${{ matrix.branch }}
+      OLD: ${{ matrix.old }}
+      SEED: ${{ matrix.seed }}
+      TARGETS: ${{ matrix.targets }}
+      MODE: ${{ matrix.mode }}
+      REMOVED: ${{ matrix.removed }}
+      GIT_AUTHOR_NAME: github-actions[bot]
+      GIT_COMMITTER_NAME: github-actions[bot]
+      GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+      GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
     steps:
-      - name: Check out fork branch
+      - name: Check out diagnostic workflow
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           fetch-depth: 0
           persist-credentials: true
-
-      - name: Fetch upstream main
+      - name: Prepare candidate on current upstream main
+        id: prepare
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          git remote add upstream https://github.com/Open-BFME/BFME2-Rebuild.git 2>/dev/null || \
-            git remote set-url upstream https://github.com/Open-BFME/BFME2-Rebuild.git
+          mkdir -p /tmp/recovery
+          exec > >(tee /tmp/recovery/prepare.txt) 2>&1
+          check_pr() {
+            gh api "repos/Open-BFME/BFME2-Rebuild/pulls/$PR" --jq '[.state,.user.login,.head.repo.full_name,.head.ref,.head.sha]|@tsv'
+          }
+          expected=$(printf 'open\traisinbran\traisinbran/BFME2-Rebuild\t%s\t%s' "$BRANCH" "$OLD")
+          test "$(check_pr)" = "$expected"
+          git remote add upstream https://github.com/Open-BFME/BFME2-Rebuild.git
           git fetch --quiet upstream main
-          if [ "$(git symbolic-ref --short -q HEAD || true)" != "main" ]; then
-            git branch -f main upstream/main
+          BASE=$(git rev-parse upstream/main)
+          git fetch --quiet origin "refs/heads/$BRANCH"
+          test "$(git rev-parse FETCH_HEAD)" = "$OLD"
+          git cat-file -e "$SEED^{commit}" || git fetch --quiet origin "$SEED"
+          git checkout --detach "$BASE"
+          git branch -f main "$BASE"
+          echo "BASE=$BASE" >> "$GITHUB_ENV"
+          echo "Base $BASE; original head $OLD; seed $SEED; mode $MODE"
+          if [ "$MODE" = movie ]; then
+            merge_base=$(git merge-base "$BASE" "$SEED")
+            git diff --binary "$merge_base" "$SEED" -- include/WW3D2/WW3D.h src/Code/Libraries/Source/WWVegas/WW3D2/ww3d.cpp | git apply --3way --index
+          else
+            TREE=$(git merge-tree --write-tree "$BASE" "$SEED") || { printf '%s\n' "$TREE"; exit 1; }
+            git read-tree --reset -u "$TREE"
           fi
-
+          python3 - <<'PY'
+          import os, pathlib, subprocess
+          mode = os.environ['MODE']
+          def replace(path, old, new):
+              p = pathlib.Path(path)
+              raw = p.read_bytes()
+              nl = b'\r\n' if b'\r\n' in raw else b'\n'
+              def enc(s): return s.encode().replace(b'\n', nl)
+              if raw.count(enc(old)) != 1:
+                  raise SystemExit('Unmatched or ambiguous source anchor: ' + path)
+              p.write_bytes(raw.replace(enc(old), enc(new), 1))
+          if mode == 'radar':
+              replace('src/Code/GameEngineDevice/Source/W3DDevice/Common/System/W3DRadar.cpp',
+                      'static WW3DFormat findFormat(', 'WW3DFormat findFormat(')
+          elif mode == 'movie':
+              replace('src/Code/Libraries/Source/WWVegas/WW3D2/ww3d.cpp',
+                      'unsigned char *image = Movie->GetBuffer();',
+                      'unsigned char *image = reinterpret_cast<unsigned char *>(Movie->GetBuffer());')
+          elif mode == 'count-caller':
+              p = pathlib.Path('src/Code/GameEngine/Source/GameClient/Gui/GUICallbacks/Apt/AptPlayerTribute.cpp')
+              raw = p.read_bytes()
+              start = raw.index(b'void Rva0050F0AB::InitTextEntry(')
+              end = raw.index(b'// FUNCTION:', start)
+              body = raw[start:end]
+              assert b'countDigits(99999)' in body
+              for old, new in [(b'window->winGetFont()', b'm_textEntry->winGetFont()'),
+                               (b'window->winSetFont(', b'm_textEntry->winSetFont('),
+                               (b'GadgetTextEntrySetValidationFlags(window,', b'GadgetTextEntrySetValidationFlags(m_textEntry,'),
+                               (b'GadgetTextEntrySetMaxChars(window,', b'GadgetTextEntrySetMaxChars(m_textEntry,')]:
+                  if body.count(old) != 1:
+                      raise SystemExit('Unmatched caller source anchor')
+                  body = body.replace(old, new)
+              p.write_bytes(raw[:start] + body + raw[end:])
+          elif mode == 'implicit':
+              paths = {'1020':'src/Code/GameEngine/Source/GameLogic/Object/Helper/ObjectSMCHelper.cpp',
+                       '834':'src/unk/G005DC722.cpp'}
+              replace(paths[os.environ['PR']], '// Candidate: implicit virtual destructor.',
+                      '// Compiler-generated implicit virtual destructor.')
+          subprocess.run(['git', 'add', '-u'], check=True)
+          paths = subprocess.check_output(['git','diff','--cached','--name-only','-z']).decode().split('\0')
+          paths = [p for p in paths if p]
+          if not paths:
+              raise SystemExit('No remaining source changes: inspect possible supersession.')
+          if any(not ((p.startswith('src/') and not p.startswith('src/Code/Tools/') and p.endswith(('.cpp','.c'))) or
+                      (p.startswith('include/') and p.endswith('.h'))) for p in paths):
+              raise SystemExit('Refuse protected or unexpected paths')
+          PY
+          git -c core.whitespace=cr-at-eol diff --cached --check
+          TREE=$(git write-tree)
+          if [ "$TREE" = "$(git rev-parse "$OLD^{tree}")" ] && git merge-base --is-ancestor "$BASE" "$OLD"; then
+            CANDIDATE="$OLD"
+          else
+            msg="Recover PR #$PR against current main"
+            if [ -n "$REMOVED" ]; then msg=$(printf '%s\n\nRemoved-Declaration: %s' "$msg" "$REMOVED"); fi
+            parents=(-p "$OLD")
+            if ! git merge-base --is-ancestor "$BASE" "$OLD"; then parents+=(-p "$BASE"); fi
+            CANDIDATE=$(printf '%s\n' "$msg" | git commit-tree "$TREE" "${parents[@]}")
+          fi
+          git checkout --detach "$CANDIDATE"
+          test "$(git merge-base main HEAD)" = "$BASE"
+          echo "CANDIDATE=$CANDIDATE" >> "$GITHUB_ENV"
+          printf '%s\n' "$CANDIDATE" > /tmp/recovery/candidate.txt
+          git diff --stat main HEAD
       - name: Cache verified VC++ 7.1 toolchain
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
@@ -56,117 +367,146 @@ jobs:
           key: bfme2-vc71-toolchain-v1-${{ hashFiles('docs/compiler-image.md', 'tools/local_check/setup_toolchain.py') }}
           restore-keys: |
             bfme2-vc71-toolchain-v1-
-
-      - name: Install Wine (32-bit) for cl.exe 13.10.3077
+      - name: Install and verify compiler host
         shell: bash
         run: |
           set -euo pipefail
           sudo dpkg --add-architecture i386
           sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends wine wine32:i386
-
-      - name: Verify or fetch VC++ 7.1 toolchain
-        shell: bash
-        run: |
-          set -euo pipefail
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends wine wine32:i386 g++ llvm-18-dev
           python3 tools/local_check/setup_toolchain.py
-
-      - name: Run gate.py + VC++ 7.1 precheck.py
+      - name: Run full exact-head precheck
         id: check
         shell: bash
         run: |
+          set -euo pipefail
           set +e
-          mkdir -p /tmp/fork-precheck
-          BASE=$(git merge-base upstream/main HEAD)
-          python3 tools/gates/gate.py . "$BASE" HEAD --json /tmp/fork-precheck/gate.json > /tmp/fork-precheck/gate.txt 2>&1
-          GATE_RC=$?
-          python3 tools/local_check/precheck.py \
-            --base upstream/main \
-            --head HEAD \
-            --backend host \
-            --skip-gate \
-            --json /tmp/fork-precheck/precheck.json > /tmp/fork-precheck/precheck.txt 2>&1
-          PRECHECK_RC=$?
-          echo "gate_rc=$GATE_RC" >> "$GITHUB_OUTPUT"
-          echo "precheck_rc=$PRECHECK_RC" >> "$GITHUB_OUTPUT"
-          exit 0
-
-      - name: Build concise report.md
+          python3 tools/local_check/precheck.py --base main --head HEAD --backend host --json /tmp/recovery/precheck.json >/tmp/recovery/precheck.txt 2>&1
+          rc=$?
+          set -e
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+      - name: Verify every target and collect focused diagnostics
+        id: verdict
+        if: steps.check.outcome == 'success'
         shell: bash
         env:
-          GATE_RC: ${{ steps.check.outputs.gate_rc }}
-          PRECHECK_RC: ${{ steps.check.outputs.precheck_rc }}
+          PRECHECK_RC: ${{ steps.check.outputs.rc }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import json, os, pathlib, subprocess
-
-          sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-          base = subprocess.check_output(["git", "merge-base", "upstream/main", "HEAD"], text=True).strip()
-          branch = os.environ.get("GITHUB_REF_NAME", "HEAD")
-          gate_rc = int(os.environ.get("GATE_RC", "1"))
-          precheck_rc = int(os.environ.get("PRECHECK_RC", "1"))
-          status = "PASS" if (gate_rc == 0 and precheck_rc == 0) else "FAIL"
-
-          out_dir = pathlib.Path("/tmp/fork-precheck")
-          gate_txt = (out_dir / "gate.txt").read_text(encoding="utf-8", errors="replace").strip() if (out_dir / "gate.txt").exists() else ""
-          pre_txt = (out_dir / "precheck.txt").read_text(encoding="utf-8", errors="replace").strip() if (out_dir / "precheck.txt").exists() else ""
-
-          lines = [
-              f"# Fork Pre-check Report: `{status}`",
-              "",
-              f"- **Branch:** `{branch}`",
-              f"- **Head SHA:** `{sha}`",
-              f"- **Merge base (`upstream/main`):** `{base[:12]}`",
-              f"- **gate.py exit:** `{gate_rc}` | **precheck.py exit:** `{precheck_rc}`",
-              "",
-              "## Source rules (`tools/gates/gate.py`)",
-              "```text",
-              (gate_txt or "(no output)")[-4000:],
-              "```",
-              "",
-              "## VC++ 7.1 byte-match (`tools/local_check/precheck.py --backend host`)",
-              "```text",
-              (pre_txt or "(no output)")[-8000:],
-              "```",
-              "",
-          ]
-          report = "\n".join(lines)
-          (out_dir / "report.md").write_text(report, encoding="utf-8")
-          summary = os.environ.get("GITHUB_STEP_SUMMARY")
-          if summary:
-              with open(summary, "a", encoding="utf-8") as fh:
-                  fh.write(report + "\n")
+          import json, os, pathlib, subprocess, sys
+          out = pathlib.Path('/tmp/recovery')
+          path = out / 'precheck.json'
+          data = json.loads(path.read_text()) if path.is_file() else {}
+          targets = {int(x, 16) for x in os.environ['TARGETS'].split(',')}
+          rows = [r for r in data.get('functions',[]) if int(r['rva'],16) in targets]
+          rc = os.environ['PRECHECK_RC']
+          counts = data.get('counts',{})
+          required = ('lost_credit','lost_proof','lost_verified','new_compiler_errors','new_source_gates')
+          passed = (rc == '0' and data.get('base') == os.environ['BASE'] and
+                    data.get('head') == os.environ['CANDIDATE'] and data.get('rules') == [] and
+                    all(counts.get(k) == 0 for k in required) and
+                    len(rows) == len(targets) and {int(r['rva'],16) for r in rows} == targets and
+                    all(r['after'] == 'MATCH' and r['before'] != 'MATCH' for r in rows))
+          if rows:
+              sys.path.insert(0, str(pathlib.Path('tools/local_check').resolve()))
+              import precheck
+              judge = precheck.JudgeRunner('host', precheck.load_toolchain(None, auto_setup=False), pathlib.Path.cwd())
+              for row in rows:
+                  if row['after'] == 'MATCH':
+                      continue
+                  if row['after'] in ('PARTIAL','WRONG_REFERENCE','MISNAMED'):
+                      with (out / ('diff-' + row['rva'] + '.txt')).open('w') as log:
+                          subprocess.run([sys.executable,'tools/judge/bin/judge.py','HEAD',row['tu'],'--diff',row['rva']],
+                                         env=judge._host_env(), stdout=log, stderr=subprocess.STDOUT,
+                                         check=False, timeout=180)
+              if passed:
+                  with __import__('tempfile').TemporaryDirectory(prefix='recovery-proof-') as scratch:
+                      doc = judge(os.environ['CANDIDATE'], sorted({r['tu'] for r in rows}), pathlib.Path(scratch))
+                      table = precheck.results_table(doc)
+                      proven = {int(row['rva'],16) for item in table.values() for row in item['rows']
+                                if row.get('status') == 'MATCH' and row.get('proof') == 'proven'}
+                      passed = targets <= proven
+          print('Precheck exit:',rc,'Target rows:',json.dumps(rows),'Verified:',passed)
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('passed=' + str(passed).lower() + '\n')
+          (out/'verdict.txt').write_text('Precheck exit: '+rc+'\nTargets: '+json.dumps(rows)+'\nVerified: '+str(passed)+'\n')
           PY
-
-      - name: Publish report to refs/precheck/<branch> on this fork
-        shell: bash
-        run: |
-          set -euo pipefail
-          SAFE_REF="refs/precheck/${GITHUB_REF_NAME}"
-          TMP_REPO=$(mktemp -d)
-          git -C "$TMP_REPO" init -q
-          git -C "$TMP_REPO" config user.name "github-actions[bot]"
-          git -C "$TMP_REPO" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          cp /tmp/fork-precheck/report.md "$TMP_REPO/report.md"
-          if [ -f /tmp/fork-precheck/gate.json ]; then
-            cp /tmp/fork-precheck/gate.json "$TMP_REPO/gate.json"
-          fi
-          if [ -f /tmp/fork-precheck/precheck.json ]; then
-            cp /tmp/fork-precheck/precheck.json "$TMP_REPO/precheck.json"
-          fi
-          git -C "$TMP_REPO" add -A
-          git -C "$TMP_REPO" commit -q -m "precheck: ${GITHUB_REF_NAME} @ ${GITHUB_SHA:0:12}"
-          AUTH_URL=$(git remote get-url origin)
-          git -C "$TMP_REPO" push --force "$AUTH_URL" "HEAD:${SAFE_REF}"
-
-      - name: Reflect pre-check verdict in workflow status
+      - name: Publish only verified source recovery (fast-forward)
+        if: steps.verdict.outputs.passed == 'true'
         shell: bash
         env:
-          GATE_RC: ${{ steps.check.outputs.gate_rc }}
-          PRECHECK_RC: ${{ steps.check.outputs.precheck_rc }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$GATE_RC" -ne 0 ] || [ "$PRECHECK_RC" -ne 0 ]; then
-            echo "::error::Fork pre-check failed (gate_rc=$GATE_RC, precheck_rc=$PRECHECK_RC). Fetch refs/precheck/${GITHUB_REF_NAME} for details."
-            exit 1
+          set -euo pipefail
+          if [ "$CANDIDATE" = "$OLD" ]; then
+            echo 'Existing PR head already verified; no change.' | tee /tmp/recovery/publish.txt
+            exit 0
           fi
+          git fetch --quiet upstream main
+          test "$(git rev-parse upstream/main)" = "$BASE"
+          git fetch --quiet origin "refs/heads/$BRANCH"
+          test "$(git rev-parse FETCH_HEAD)" = "$OLD"
+          expected=$(printf 'open\traisinbran\traisinbran/BFME2-Rebuild\t%s\t%s' "$BRANCH" "$OLD")
+          actual=$(gh api "repos/Open-BFME/BFME2-Rebuild/pulls/$PR" --jq '[.state,.user.login,.head.repo.full_name,.head.ref,.head.sha]|@tsv')
+          test "$actual" = "$expected"
+          git merge-base --is-ancestor "$OLD" "$CANDIDATE"
+          mkdir -p "$RUNNER_TEMP/privacy-hooks"
+          cat > "$RUNNER_TEMP/privacy-hooks/pre-push" <<'PY'
+          #!/usr/bin/env python3
+          import os, re, subprocess, sys
+          def git(*a): return subprocess.check_output(['git',*a], text=True)
+          email = re.compile(r'[A-Z0-9._%+\[\]-]+@[A-Z0-9.-]+\.[A-Z]{2,}', re.I)
+          attribution = re.compile(r'(?im)^\s*(?:co.authored.by|generated.by|requested.by|assisted.by|signed.off.by|reviewed.by)\s*:')
+          def safe(address): return address.lower().endswith('@users.noreply.github.com') or address.lower() == 'noreply@github.com'
+          def bad(text): return attribution.search(text) or any(not safe(x) for x in email.findall(text))
+          records = [line.split() for line in sys.stdin if line.strip()]
+          if len(records) != 1:
+              sys.exit('Reject: expected one branch update')
+          local, new, remote, old = records[0]
+          if new != os.environ['CANDIDATE'] or old != os.environ['OLD'] or remote != 'refs/heads/' + os.environ['BRANCH']:
+              sys.exit('Reject: unexpected outgoing ref or SHA')
+          for sha in git('rev-list',new,'--not','--remotes=origin').splitlines():
+              author, committer, msg = git('show','-s','--format=%ae%n%ce%n%B',sha).split('\n',2)
+              if not safe(author) or not safe(committer) or bad(msg):
+                  sys.exit('Reject: outgoing commit identity or message')
+          added = '\n'.join(line[1:] for line in git('diff','--no-ext-diff',os.environ['BASE'],new).splitlines()
+                            if line.startswith('+') and not line.startswith('+++'))
+          if bad(added):
+              sys.exit('Reject: source diff privacy check')
+          print('Automated pre-push privacy gate PASS')
+          PY
+          chmod +x "$RUNNER_TEMP/privacy-hooks/pre-push"
+          git -c core.hooksPath="$RUNNER_TEMP/privacy-hooks" push origin "$CANDIDATE:refs/heads/$BRANCH"
+          echo "Published $CANDIDATE to existing PR #$PR; hosted checks still required." | tee /tmp/recovery/publish.txt
+      - name: Preserve sanitized diagnostics
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p /tmp/recovery
+          python3 - <<'PY'
+          import os, pathlib, re
+          out = pathlib.Path('/tmp/recovery')
+          email = re.compile(r'[A-Z0-9._%+\[\]-]+@[A-Z0-9.-]+\.[A-Z]{2,}',re.I)
+          for p in out.iterdir():
+              if p.is_file():
+                  p.write_text(email.sub('[redacted email]',p.read_text(errors='replace')))
+          report = '\n'.join([f'PR #{os.environ["PR"]}',f'Base: {os.environ.get("BASE","not prepared")}',
+                             f'Candidate: {os.environ.get("CANDIDATE","not prepared")}'] +
+                             [p.read_text()[-10000:] for p in [out/'prepare.txt',out/'verdict.txt',out/'precheck.txt',out/'publish.txt'] if p.is_file()])
+          print(report)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f: f.write(report)
+          PY
+      - name: Upload recovery report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: recovery-pr-${{ matrix.pr }}
+          path: /tmp/recovery/
+          if-no-files-found: error
+      - name: Enforce verification
+        if: always()
+        env:
+          PASSED: ${{ steps.verdict.outputs.passed }}
+        shell: bash
+        run: test "$PASSED" = true
