@@ -1,0 +1,460 @@
+{
+  "base": "3362fc209c695b97a96ea9fafed7b0f518c3003b",
+  "head": "f224072e01b7d1e5b75ebfe70b04d3a50f6a2950",
+  "backend": "host",
+  "changed": [
+    "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp"
+  ],
+  "affected": [
+    "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp"
+  ],
+  "counts": {
+    "gained": 0,
+    "lost_credit": 0,
+    "lost_proof": 0,
+    "lost_verified": 0,
+    "new_compiler_errors": 0,
+    "new_source_gates": 0
+  },
+  "rules": [
+    "partial-body"
+  ],
+  "hints": [
+    "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp at 0x363ec0: MISSING to PARTIAL."
+  ],
+  "functions": [
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x3638ba",
+      "name": "?hasPortalNode@Path@@QAE_NXZ",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x3638fd",
+      "name": "?updateLastNode@Path@@QAEXPBVCoord3D@@@Z",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x363930",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x363a78",
+      "name": "?skipNonPortalNodes@Path@@QAEXXZ",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x363aa8",
+      "name": "?GetNextPortalID@Path@@QAEHXZ",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x363ad7",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x363b24",
+      "name": "?SetLastNodePortal@Path@@QAEXH@Z",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x363b4b",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x363bc7",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x363c71",
+      "name": "?approxDistance2D@@YANPBVCoord3D@@0@Z",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x363cf3",
+      "name": "?distance2D@@YANPBVCoord3D@@0@Z",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x363d20",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x363d74",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x363dc8",
+      "name": "??0Path@@QAE@XZ",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x363df9",
+      "name": "?PeekPastClimbPortal@Path@@QAEPAVCoord3D@@PAV2@@Z",
+      "before": "MISNAMED",
+      "after": "MISNAMED",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x363ec0",
+      "name": "?computeFlightDistToGoal@Path@@QAEMPBVCoord3D@@AAV2@@Z",
+      "before": "MISSING",
+      "after": "PARTIAL",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x363fa4",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x3641ae",
+      "name": "?computeSegmentCount@Path@@QAEHMM@Z",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x3641f2",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x36426e",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x36429b",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x3642df",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x364521",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x364551",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x3649b1",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x364a37",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x364a60",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x364a89",
+      "name": "??1Path@@QAE@XZ",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x364aa2",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x365309",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x365b8a",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x365df0",
+      "name": "?SpliceAndPrepend@Path@@QAEXPAV1@@Z",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x365e98",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x3661fc",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x3664f4",
+      "name": "?setZone@PathfindCell@@QAEXF@Z",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x366500",
+      "name": "?setLayer@PathfindCell@@QAE_NH@Z",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x36652d",
+      "name": "?setConnectLayer@PathfindCell@@QAE_NH@Z",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x36655a",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x366561",
+      "name": "?init@PathfindLayer@@QAE_NHH@Z",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x36658b",
+      "name": "?init@PathfindLayer@@QAE_NPAVPolygonTrigger@@H@Z",
+      "before": "PARTIAL",
+      "after": "PARTIAL",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x3665bb",
+      "name": "?AddArea@PathfindLayer@@QAEXPAX@Z",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x3665cb",
+      "name": "?DoBoundsOverlap@PathfindLayer@@QAE_NPBUIRegion2D@@@Z",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x366626",
+      "name": "?getCell@PathfindLayer@@QAEPAVPathfindCell@@HH@Z",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x36666b",
+      "name": "?isInUse@PathfindLayer@@QAE_NXZ",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x36667b",
+      "name": "?setZone@PathfindLayer@@QAEXH@Z",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x3666c6",
+      "name": "??0PathfindLayer@@QAE@XZ",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x3666fd",
+      "name": "?xfer@PathfindLayer@@QAEXPAVXfer@@@Z",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x3667d4",
+      "name": "?releaseCells@PathfindLayer@@QAEXXZ",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x36683d",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x366ae3",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x366b30",
+      "name": "?isPointInAreas@PathfindLayer@@QAE_NPBVCoord3D@@@Z",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x366b77",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x366cea",
+      "name": "",
+      "before": "MISSING",
+      "after": "MISSING",
+      "label": "MISMATCH"
+    },
+    {
+      "tu": "src/Code/GameEngine/Source/GameLogic/Pathfinder/pathfinder_path.cpp",
+      "rva": "0x366dec",
+      "name": "?reset@PathfindLayer@@QAEXXZ",
+      "before": "MATCH",
+      "after": "MATCH",
+      "label": "PASS"
+    }
+  ],
+  "errors": {}
+}
