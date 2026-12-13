@@ -1,213 +1,75 @@
-name: Focused compiler recovery variants
+name: Targeted sentence surface recovery
 on:
-  workflow_dispatch:
   push:
-    branches:
-      - cloud-precheck/recover-focused-variants-20261210
+    branches: [ci-feedback/surface-cleanup-20261212]
 permissions: {}
-concurrency:
-  group: recover-focused-variants
-  cancel-in-progress: false
 jobs:
-  recover:
+  verify:
     if: github.repository == 'raisinbran/BFME2-Rebuild'
-    name: PR ${{ matrix.pr }} (${{ matrix.mode }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 25
     permissions:
-      contents: write
+      contents: read
     strategy:
       fail-fast: false
-      max-parallel: 4
       matrix:
-        include:
-          - pr: 2308
-            branch: 'cod/fire-weapon-collide-data-constructor-20261210'
-            old: '12bca6088f0d46a6d418d1a0fa4636972a36c76d'
-            seed: '12bca6088f0d46a6d418d1a0fa4636972a36c76d'
-            targets: '00254A36'
-            mode: 'constructor-clear'
-            removed: ''
-          - pr: 1442
-            branch: 'cod/count-digits-20261201'
-            old: '8bc428b9f762de02bb98a0825d3bb1516e52bb3e'
-            seed: '691ad60e91b592d88984c4c700a2e7e04bfd3684'
-            targets: '0050E8BF,0050F3A0'
-            mode: 'count-double'
-            removed: ''
-          - pr: 1158
-            branch: 'cod/function-minmax-aabox-transform-20261130'
-            old: 'e38d5d7ae8cf7df97cea5b5c8f3ee47c7897eaf9'
-            seed: 'e38d5d7ae8cf7df97cea5b5c8f3ee47c7897eaf9'
-            targets: '0019B020'
-            mode: 'box-reconstruct'
-            removed: ''
-          - pr: 1132
-            branch: 'cod/run32-20261130'
-            old: '26411f4ad802b427637037c39c6887174262c235'
-            seed: '26411f4ad802b427637037c39c6887174262c235'
-            targets: '0004233A'
-            mode: 'math-reconstruct'
-            removed: ''
+        target: [reset, pending]
     env:
-      PR: ${{ matrix.pr }}
-      BRANCH: ${{ matrix.branch }}
-      OLD: ${{ matrix.old }}
-      SEED: ${{ matrix.seed }}
-      TARGETS: ${{ matrix.targets }}
-      MODE: ${{ matrix.mode }}
-      REMOVED: ${{ matrix.removed }}
+      TARGET: ${{ matrix.target }}
+      BASE: a3fe2b5843a8f90012e5437edb534df1b6d4ccc6
       GIT_AUTHOR_NAME: github-actions[bot]
       GIT_COMMITTER_NAME: github-actions[bot]
       GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
       GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
     steps:
-      - name: Check out diagnostic workflow
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          repository: Open-BFME/BFME2-Rebuild
+          ref: a3fe2b5843a8f90012e5437edb534df1b6d4ccc6
           fetch-depth: 0
-          persist-credentials: true
-      - name: Prepare candidate on current upstream main
-        id: prepare
+          persist-credentials: false
+      - name: Prepare isolated typed surface cleanup candidate
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p /tmp/recovery
-          exec > >(tee /tmp/recovery/prepare.txt) 2>&1
-          check_pr() {
-            gh api "repos/Open-BFME/BFME2-Rebuild/pulls/$PR" --jq '[.state,.user.login,.head.repo.full_name,.head.ref,.head.sha]|@tsv'
-          }
-          expected=$(printf 'open\traisinbran\traisinbran/BFME2-Rebuild\t%s\t%s' "$BRANCH" "$OLD")
-          test "$(check_pr)" = "$expected"
-          git remote add upstream https://github.com/Open-BFME/BFME2-Rebuild.git
-          git fetch --quiet upstream main
-          BASE=$(git rev-parse upstream/main)
-          git fetch --quiet origin "refs/heads/$BRANCH"
-          test "$(git rev-parse FETCH_HEAD)" = "$OLD"
-          git cat-file -e "$SEED^{commit}" || git fetch --quiet origin "$SEED"
-          git checkout --detach "$BASE"
+          test "$(git rev-parse HEAD)" = "$BASE"
           git branch -f main "$BASE"
-          echo "BASE=$BASE" >> "$GITHUB_ENV"
-          echo "Base $BASE; original head $OLD; seed $SEED; mode $MODE"
-          if [ "$MODE" = movie ]; then
-            merge_base=$(git merge-base "$BASE" "$SEED")
-            git diff --binary "$merge_base" "$SEED" -- include/WW3D2/WW3D.h src/Code/Libraries/Source/WWVegas/WW3D2/ww3d.cpp | git apply --3way --index
-          elif [ "$MODE" = box-reconstruct ] || [ "$MODE" = math-reconstruct ]; then
-            : # Preserve current source and reconstruct only the target below.
-          else
-            TREE=$(git merge-tree --write-tree "$BASE" "$SEED") || { printf '%s\n' "$TREE"; exit 1; }
-            git read-tree --reset -u "$TREE"
-          fi
+          mkdir -p /tmp/surface-check
           python3 - <<'PY'
-          import os, pathlib, subprocess
-          mode = os.environ['MODE']
+          import pathlib, os
           def replace(path, old, new):
-              p = pathlib.Path(path)
-              raw = p.read_bytes()
-              nl = b'\r\n' if b'\r\n' in raw else b'\n'
-              def enc(s): return s.encode().replace(b'\n', nl)
+              p=pathlib.Path(path)
+              raw=p.read_bytes()
+              nl=b'\r\n' if b'\r\n' in raw else b'\n'
+              def enc(s): return s.encode().replace(b'\n',nl)
               if raw.count(enc(old)) != 1:
-                  raise SystemExit('Unmatched or ambiguous source anchor: ' + path)
-              p.write_bytes(raw.replace(enc(old), enc(new), 1))
-          if mode == 'radar':
-              replace('src/Code/GameEngineDevice/Source/W3DDevice/Common/System/W3DRadar.cpp',
-                      'static WW3DFormat findFormat(', 'WW3DFormat findFormat(')
-          elif mode == 'movie':
-              replace('src/Code/Libraries/Source/WWVegas/WW3D2/ww3d.cpp',
-                      'unsigned char *image = Movie->GetBuffer();',
-                      'unsigned char *image = reinterpret_cast<unsigned char *>(Movie->GetBuffer());')
-          elif mode in ('count-caller', 'count-double'):
-              p = pathlib.Path('src/Code/GameEngine/Source/GameClient/Gui/GUICallbacks/Apt/AptPlayerTribute.cpp')
-              raw = p.read_bytes()
-              start = raw.index(b'void Rva0050F0AB::InitTextEntry(')
-              end = raw.index(b'// FUNCTION:', start)
-              body = raw[start:end]
-              assert b'countDigits(99999)' in body
-              for old, new in [(b'window->winGetFont()', b'm_textEntry->winGetFont()'),
-                               (b'window->winSetFont(', b'm_textEntry->winSetFont('),
-                               (b'GadgetTextEntrySetValidationFlags(window,', b'GadgetTextEntrySetValidationFlags(m_textEntry,'),
-                               (b'GadgetTextEntrySetMaxChars(window,', b'GadgetTextEntrySetMaxChars(m_textEntry,')]:
-                  if body.count(old) != 1:
-                      raise SystemExit('Unmatched caller source anchor')
-                  body = body.replace(old, new)
-              if mode == 'count-double':
-                  old = b'font->pointSize * 0.8f'
-                  if body.count(old) != 1:
-                      raise SystemExit('Unmatched font-size expression')
-                  body = body.replace(old, b'static_cast<double>(font->pointSize) * 0.8f', 1)
-              p.write_bytes(raw[:start] + body + raw[end:])
-          elif mode == 'constructor-clear':
-              replace('src/unk/O00254A36.cpp',
-                      'FireWeaponCollideModuleData::FireWeaponCollideModuleData() throw()\n\t: m_collideWeapon(0)\n\t, m_requiredStatus()\n\t, m_forbiddenStatus()\n\t, m_fireOnce(false)\n{\n}',
-                      'FireWeaponCollideModuleData::FireWeaponCollideModuleData() throw()\n{\n\tm_collideWeapon = 0;\n\tm_requiredStatus.clear();\n\tm_forbiddenStatus.clear();\n\tm_fireOnce = false;\n}')
-          elif mode in ('box-reconstruct', 'math-reconstruct'):
-              file = 'src/unk/O0019AFC0.cpp' if mode == 'box-reconstruct' else 'src/unk/G000421F2.cpp'
-              target = '0x0019B020' if mode == 'box-reconstruct' else '0x0004233A'
-              donor = subprocess.check_output(['git','show',os.environ['SEED']+':'+file])
-              p = pathlib.Path(file)
-              raw = p.read_bytes()
-              nl = b'\r\n' if b'\r\n' in raw else b'\n'
-              def normalized(raw): return raw.replace(b'\r\n', b'\n')
-              def bounds(data):
-                  marker = b'// FUNCTION: BFME2 ' + target.encode() + b' '
-                  if data.count(marker) != 1: raise SystemExit('Target anchor ambiguous')
-                  start = data.index(b'\n', data.index(marker)) + 1
-                  end = data.find(b'// FUNCTION:', start)
-                  if end < 0: end = len(data)
-                  return start, end
-              raw = normalized(raw)
-              donor = normalized(donor)
-              s,e = bounds(raw)
-              ds,de = bounds(donor)
-              if raw[s:e].strip(): raise SystemExit('Target is already implemented or has changed')
-              body = donor[ds:de].strip(b'\n')
-              if not body.strip(): raise SystemExit('Empty donor body')
-              raw = raw[:s] + body + b'\n\n' + raw[e:]
-              if mode == 'math-reconstruct':
-                  for inc in (b'#include "WWMath/Vector3.h"', b'#include <string.h>'):
-                      if inc not in raw:
-                          anchor = b'#include "GameLogic/GameLogic.h"\n'
-                          if raw.count(anchor) != 1: raise SystemExit('Missing include anchor')
-                          raw = raw.replace(anchor, anchor + inc + b'\n', 1)
-              p.write_bytes(raw.replace(b'\n',nl))
-              if mode == 'box-reconstruct':
-                  replace('include/WWMath/AABoxClass.h',
-                          '\tvoid Init_Empty(void);\t\t// 0x007197D0\n',
-                          '\tvoid Init_Empty(void);\t\t// 0x007197D0\n\tvoid Transform(const Matrix3D &tm);\n')
-          elif mode == 'implicit':
-              paths = {'1020':'src/Code/GameEngine/Source/GameLogic/Object/Helper/ObjectSMCHelper.cpp',
-                       '834':'src/unk/G005DC722.cpp'}
-              replace(paths[os.environ['PR']], '// Candidate: implicit virtual destructor.',
-                      '// Compiler-generated implicit virtual destructor.')
-          subprocess.run(['git', 'add', '-u'], check=True)
-          paths = subprocess.check_output(['git','diff','--cached','--name-only','-z']).decode().split('\0')
-          paths = [p for p in paths if p]
-          if not paths:
-              raise SystemExit('No remaining source changes: inspect possible supersession.')
-          if any(not ((p.startswith('src/') and not p.startswith('src/Code/Tools/') and p.endswith(('.cpp','.c'))) or
-                      (p.startswith('include/') and p.endswith('.h'))) for p in paths):
-              raise SystemExit('Refuse protected or unexpected paths')
+                  raise SystemExit('Unmatched or ambiguous source anchor: '+path)
+              p.write_bytes(raw.replace(enc(old),enc(new),1))
+          target=os.environ['TARGET']
+          name, member, rva = {'reset': ('Reset_Sentence_Data','m_sentenceData','0x00154F10'), 'pending': ('Release_Pending_Surfaces','m_pendingSurfaces','0x00154F70')}[target]
+          replace('include/WW3D2/SurfaceClass.h','\tSurfaceClass &operator=(const SurfaceClass &other);','\tSurfaceClass &operator=(const SurfaceClass &other);\n\tinline void Release();')
+          replace('include/WW3D2/SurfaceClassInline.h','\n#endif\n','\ninline void SurfaceClass::Release()\n{\n\tif (m_surface)\n\t{\n\t\tm_surface->Release();\n\t\tm_surface = 0;\n\t}\n}\n\n#endif\n')
+          replace('include/WW3D2/Render2DSentenceClass.h','private:\n\tstruct SentenceDataStruct','private:\n\tvoid '+name+'();\n\n\tstruct SentenceDataStruct')
+          path='src/Code/Libraries/Source/WWVegas/WW3D2/render2dsentence.cpp'
+          replace(path,'// psdk\n','// psdk\n// dxsdk\n')
+          replace(path,'#include "WW3D2/Render2DSentenceClass.h"\n','#include "WW3D2/Render2DSentenceClass.h"\n#include "WW3D2/SurfaceClassInline.h"\n')
+          p=pathlib.Path(path)
+          raw=p.read_bytes()
+          nl=b'\r\n' if b'\r\n' in raw else b'\n'
+          marker=b'// FUNCTION: BFME2 '+rva.encode()+b' '
+          assert raw.count(marker)==1
+          start=raw.index(nl,raw.index(marker))+len(nl)
+          end=raw.find(b'// FUNCTION:',start)
+          assert end>start and not raw[start:end].strip()
+          body='void Render2DSentenceClass::'+name+'()\n{\n\tfor (int i = 0; i < '+member+'.Count(); ++i)\n\t\t'+member+'[i].Surface.Release();\n\tif ('+member+'.Count() > 0)\n\t\t'+member+'.Delete_All();\n}\n\n'
+          p.write_bytes(raw[:start]+body.encode().replace(b'\n',nl)+raw[end:])
           PY
+          git add -u
           git -c core.whitespace=cr-at-eol diff --cached --check
-          TREE=$(git write-tree)
-          if [ "$TREE" = "$(git rev-parse "$OLD^{tree}")" ] && git merge-base --is-ancestor "$BASE" "$OLD"; then
-            CANDIDATE="$OLD"
-          else
-            msg="Recover PR #$PR against current main"
-            if [ -n "$REMOVED" ]; then msg=$(printf '%s\n\nRemoved-Declaration: %s' "$msg" "$REMOVED"); fi
-            parents=(-p "$OLD")
-            if ! git merge-base --is-ancestor "$BASE" "$OLD"; then parents+=(-p "$BASE"); fi
-            CANDIDATE=$(printf '%s\n' "$msg" | git commit-tree "$TREE" "${parents[@]}")
-          fi
-          git checkout --detach "$CANDIDATE"
-          test "$(git merge-base main HEAD)" = "$BASE"
-          echo "CANDIDATE=$CANDIDATE" >> "$GITHUB_ENV"
-          printf '%s\n' "$CANDIDATE" > /tmp/recovery/candidate.txt
-          git diff --stat main HEAD
-      - name: Cache verified VC++ 7.1 toolchain
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+          git commit -m "Test typed sentence surface release"
+          git rev-parse HEAD >/tmp/surface-check/head.txt
+          git diff --binary "$BASE" HEAD >/tmp/surface-check/candidate.patch
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: |
             ~/.cache/bfme2-rebuild
@@ -216,7 +78,7 @@ jobs:
           key: bfme2-vc71-toolchain-v1-${{ hashFiles('docs/compiler-image.md', 'tools/local_check/setup_toolchain.py') }}
           restore-keys: |
             bfme2-vc71-toolchain-v1-
-      - name: Install and verify compiler host
+      - name: Install and verify VC++ host
         shell: bash
         run: |
           set -euo pipefail
@@ -224,138 +86,38 @@ jobs:
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends wine wine32:i386 g++ llvm-18-dev
           python3 tools/local_check/setup_toolchain.py
-      - name: Run full exact-head precheck
-        id: check
+      - name: Run full native precheck
         shell: bash
         run: |
-          set -euo pipefail
           set +e
-          python3 tools/local_check/precheck.py --base main --head HEAD --backend host --json /tmp/recovery/precheck.json >/tmp/recovery/precheck.txt 2>&1
+          python3 tools/local_check/precheck.py --base main --head HEAD --backend host --json /tmp/surface-check/precheck.json >/tmp/surface-check/precheck.txt 2>&1
           rc=$?
-          set -e
-          echo "rc=$rc" >> "$GITHUB_OUTPUT"
-      - name: Verify every target and collect focused diagnostics
-        id: verdict
-        if: steps.check.outcome == 'success'
+          echo "$rc" >/tmp/surface-check/exit.txt
+          cat /tmp/surface-check/precheck.txt | tail -n 50
+          exit 0
+      - name: Collect measured target diff
+        if: always()
         shell: bash
-        env:
-          PRECHECK_RC: ${{ steps.check.outputs.rc }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import json, os, pathlib, subprocess, sys
-          out = pathlib.Path('/tmp/recovery')
-          path = out / 'precheck.json'
-          data = json.loads(path.read_text()) if path.is_file() else {}
-          targets = {int(x, 16) for x in os.environ['TARGETS'].split(',')}
-          rows = [r for r in data.get('functions',[]) if int(r['rva'],16) in targets]
-          rc = os.environ['PRECHECK_RC']
-          counts = data.get('counts',{})
-          required = ('lost_credit','lost_proof','lost_verified','new_compiler_errors','new_source_gates')
-          passed = (rc == '0' and data.get('base') == os.environ['BASE'] and
-                    data.get('head') == os.environ['CANDIDATE'] and data.get('rules') == [] and
-                    all(counts.get(k) == 0 for k in required) and
-                    len(rows) == len(targets) and {int(r['rva'],16) for r in rows} == targets and
-                    all(r['after'] == 'MATCH' and r['before'] != 'MATCH' for r in rows))
-          if rows:
-              sys.path.insert(0, str(pathlib.Path('tools/local_check').resolve()))
+          import pathlib,json,sys,subprocess,os
+          out=pathlib.Path('/tmp/surface-check')
+          if not (out/'precheck.json').is_file(): sys.exit(0)
+          data=json.loads((out/'precheck.json').read_text())
+          target={'reset':0x154f10,'pending':0x154f70}[os.environ['TARGET']]
+          rows=[r for r in data.get('functions',[]) if int(r['rva'],16)==target]
+          print('Native verdict:', (out/'exit.txt').read_text().strip(), 'targets:', rows, 'counts:', data.get('counts'), 'rules:', data.get('rules'))
+          if rows and rows[0]['after'] != 'MATCH':
+              sys.path.insert(0,str(pathlib.Path('tools/local_check').resolve()))
               import precheck
-              judge = precheck.JudgeRunner('host', precheck.load_toolchain(None, auto_setup=False), pathlib.Path.cwd())
-              for row in rows:
-                  if row['after'] == 'MATCH':
-                      continue
-                  if row['after'] in ('PARTIAL','WRONG_REFERENCE','MISNAMED'):
-                      with (out / ('diff-' + row['rva'] + '.txt')).open('w') as log:
-                          subprocess.run([sys.executable,'tools/judge/bin/judge.py','HEAD',row['tu'],'--diff',row['rva']],
-                                         env=judge._host_env(), stdout=log, stderr=subprocess.STDOUT,
-                                         check=False, timeout=180)
-              if passed:
-                  with __import__('tempfile').TemporaryDirectory(prefix='recovery-proof-') as scratch:
-                      doc = judge(os.environ['CANDIDATE'], sorted({r['tu'] for r in rows}), pathlib.Path(scratch))
-                      table = precheck.results_table(doc)
-                      proven = {int(row['rva'],16) for item in table.values() for row in item['rows']
-                                if row.get('status') == 'MATCH' and row.get('proof') == 'proven'}
-                      passed = targets <= proven
-          print('Precheck exit:',rc,'Target rows:',json.dumps(rows),'Verified:',passed)
-          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
-              f.write('passed=' + str(passed).lower() + '\n')
-          (out/'verdict.txt').write_text('Precheck exit: '+rc+'\nTargets: '+json.dumps(rows)+'\nVerified: '+str(passed)+'\n')
+              j=precheck.JudgeRunner('host',precheck.load_toolchain(None,auto_setup=False),pathlib.Path.cwd())
+              with (out/'target-diff.txt').open('w') as log:
+                  subprocess.run([sys.executable,'tools/judge/bin/judge.py','HEAD',rows[0]['tu'],'--diff',rows[0]['rva']],env=j._host_env(),stdout=log,stderr=subprocess.STDOUT,check=False,timeout=180)
           PY
-      - name: Publish only verified source recovery (fast-forward)
-        if: steps.verdict.outputs.passed == 'true'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if [ "$CANDIDATE" = "$OLD" ]; then
-            echo 'Existing PR head already verified; no change.' | tee /tmp/recovery/publish.txt
-            exit 0
-          fi
-          git fetch --quiet upstream main
-          test "$(git rev-parse upstream/main)" = "$BASE"
-          git fetch --quiet origin "refs/heads/$BRANCH"
-          test "$(git rev-parse FETCH_HEAD)" = "$OLD"
-          expected=$(printf 'open\traisinbran\traisinbran/BFME2-Rebuild\t%s\t%s' "$BRANCH" "$OLD")
-          actual=$(gh api "repos/Open-BFME/BFME2-Rebuild/pulls/$PR" --jq '[.state,.user.login,.head.repo.full_name,.head.ref,.head.sha]|@tsv')
-          test "$actual" = "$expected"
-          git merge-base --is-ancestor "$OLD" "$CANDIDATE"
-          mkdir -p "$RUNNER_TEMP/privacy-hooks"
-          cat > "$RUNNER_TEMP/privacy-hooks/pre-push" <<'PY'
-          #!/usr/bin/env python3
-          import os, re, subprocess, sys
-          def git(*a): return subprocess.check_output(['git',*a], text=True)
-          email = re.compile(r'[A-Z0-9._%+\[\]-]+@[A-Z0-9.-]+\.[A-Z]{2,}', re.I)
-          attribution = re.compile(r'(?im)^\s*(?:co.authored.by|generated.by|requested.by|assisted.by|signed.off.by|reviewed.by)\s*:')
-          def safe(address): return address.lower().endswith('@users.noreply.github.com') or address.lower() == 'noreply@github.com'
-          def bad(text): return attribution.search(text) or any(not safe(x) for x in email.findall(text))
-          records = [line.split() for line in sys.stdin if line.strip()]
-          if len(records) != 1:
-              sys.exit('Reject: expected one branch update')
-          local, new, remote, old = records[0]
-          if new != os.environ['CANDIDATE'] or old != os.environ['OLD'] or remote != 'refs/heads/' + os.environ['BRANCH']:
-              sys.exit('Reject: unexpected outgoing ref or SHA')
-          for sha in git('rev-list',new,'--not','--remotes=origin').splitlines():
-              author, committer, msg = git('show','-s','--format=%ae%n%ce%n%B',sha).split('\n',2)
-              if not safe(author) or not safe(committer) or bad(msg):
-                  sys.exit('Reject: outgoing commit identity or message')
-          added = '\n'.join(line[1:] for line in git('diff','--no-ext-diff',os.environ['BASE'],new).splitlines()
-                            if line.startswith('+') and not line.startswith('+++'))
-          if bad(added):
-              sys.exit('Reject: source diff privacy check')
-          print('Automated pre-push privacy gate PASS')
-          PY
-          chmod +x "$RUNNER_TEMP/privacy-hooks/pre-push"
-          git -c core.hooksPath="$RUNNER_TEMP/privacy-hooks" push origin "$CANDIDATE:refs/heads/$BRANCH"
-          echo "Published $CANDIDATE to existing PR #$PR; hosted checks still required." | tee /tmp/recovery/publish.txt
-      - name: Preserve sanitized diagnostics
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        shell: bash
-        run: |
-          mkdir -p /tmp/recovery
-          python3 - <<'PY'
-          import os, pathlib, re
-          out = pathlib.Path('/tmp/recovery')
-          email = re.compile(r'[A-Z0-9._%+\[\]-]+@[A-Z0-9.-]+\.[A-Z]{2,}',re.I)
-          for p in out.iterdir():
-              if p.is_file():
-                  p.write_text(email.sub('[redacted email]',p.read_text(errors='replace')))
-          report = '\n'.join([f'PR #{os.environ["PR"]}',f'Base: {os.environ.get("BASE","not prepared")}',
-                             f'Candidate: {os.environ.get("CANDIDATE","not prepared")}'] +
-                             [p.read_text()[-10000:] for p in [out/'prepare.txt',out/'verdict.txt',out/'precheck.txt',out/'publish.txt'] if p.is_file()])
-          print(report)
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f: f.write(report)
-          PY
-      - name: Upload recovery report
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: recovery-pr-${{ matrix.pr }}
-          path: /tmp/recovery/
+          name: surface-check-${{ matrix.target }}
+          path: /tmp/surface-check/
           if-no-files-found: error
-      - name: Enforce verification
-        if: always()
-        env:
-          PASSED: ${{ steps.verdict.outputs.passed }}
-        shell: bash
-        run: test "$PASSED" = true
