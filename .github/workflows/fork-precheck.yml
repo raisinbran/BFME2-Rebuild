@@ -62,7 +62,7 @@ jobs:
           end=raw.find(b'// FUNCTION:',start)
           assert end>start and not raw[start:end].strip()
           body='void Render2DSentenceClass::'+name+'()\n{\n\tfor (int i = 0; i < '+member+'.Count(); ++i)\n\t\t'+member+'[i].Surface.Release();\n\tif ('+member+'.Count() > 0)\n\t\t'+member+'.Delete_All();\n}\n\n'
-          p.write_bytes(raw[:start]+body.encode().replace(b'\n',nl)+raw[end:])
+          p.write_bytes((raw[:start]+body.encode().replace(b'\n',nl)+raw[end:]).replace(b'// dxsdk\r\n', b'// dxsdk\n'))
           PY
           git add -u
           git -c core.whitespace=cr-at-eol diff --cached --check
