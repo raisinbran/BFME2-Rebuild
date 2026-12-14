@@ -1,78 +1,109 @@
-name: Bounded bridge and click-reaction retail evidence
+name: Bounded bridge height native recovery
 on:
   push:
-    branches: [ci-feedback/bridge-retail-evidence-20261214]
+    branches: [ci-feedback/bridge-height-native-20261214]
 permissions: {}
 jobs:
-  evidence:
+  verify:
     if: github.repository == 'raisinbran/BFME2-Rebuild'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     permissions:
       contents: read
+    env:
+      BASE: 9395799514fb106eb4b35d733f00a935b2dc90d6
+      GIT_AUTHOR_NAME: github-actions[bot]
+      GIT_COMMITTER_NAME: github-actions[bot]
+      GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+      GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: Open-BFME/BFME2-Rebuild
           ref: 9395799514fb106eb4b35d733f00a935b2dc90d6
-          fetch-depth: 1
+          fetch-depth: 0
           persist-credentials: false
-      - name: Collect bounded native witnesses
+      - name: Prepare isolated retail-derived bridge candidate
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p /tmp/native-evidence
+          test "$(git rev-parse HEAD)" = "$BASE"
+          git branch -f main "$BASE"
+          mkdir -p /tmp/bridge-check
           python3 - <<'PY'
-          import pathlib,struct,re,subprocess,json
-          b=pathlib.Path('baseline/game.dat').read_bytes()
-          u16=lambda p:struct.unpack_from('<H',b,p)[0]
-          u32=lambda p:struct.unpack_from('<I',b,p)[0]
-          pe=u32(0x3c); opt=pe+24; image=u32(opt+28)
-          n=u16(pe+6); sh=opt+u16(pe+20)
-          sections=[]
-          for k in range(n):
-              p=sh+k*40
-              size,va,rawsize,ptr=struct.unpack_from('<IIII',b,p+8)
-              sections.append((va,size,ptr,rawsize,b[p:p+8].rstrip(b'\0')))
-          def off(va):
-              r=va-image
-              for s,n,p,k,_ in sections:
-                  if s<=r<s+min(n,k):return p+r-s
-              raise ValueError(hex(va))
-          def dis(start,size):
-              return subprocess.check_output(['objdump','-d','-M','intel','--start-address='+hex(image+start),'--stop-address='+hex(image+start+size),'baseline/game.dat'],text=True)
-          out=pathlib.Path('/tmp/native-evidence')
-          for name,rva,size in [('bridge',0x27fd2a,713),('click-slot0',0x4543e3,32),('click-slot1',0x4596f9,363),('click-slot2',0x459864,220),('select',0x23c924,212)]:
-              d=dis(rva,size)
-              constants={}
-              for addr in re.findall(r'(?:ds:|\[)0x([0-9a-f]{6,8})(?:\]|\b)',d):
-                  va=int(addr,16)
-                  try:
-                      p=off(va); constants[hex(va)]={'u32':hex(u32(p)),'float':struct.unpack_from('<f',b,p)[0]}
-                  except (ValueError,struct.error): pass
-              (out/(name+'.txt')).write_text(d+'\nConstants: '+repr(constants)+'\n')
-          # Extract ledger evidence only for the selected exact RVAs, including ownership.
-          ledger=json.loads(pathlib.Path('config/map.json').read_text())
-          targets={0x27fd2a,0x4543e3,0x4596f9,0x459864,0x28bd3a,0x23c924}
-          found=[]
-          def visit(x,owner=None):
-              if isinstance(x,dict):
-                  owner=x.get('object_id',owner)
-                  a=x.get('rva')
-                  try: addr=int(str(a),16) if isinstance(a,str) else int(a)
-                  except (ValueError,TypeError): addr=None
-                  if addr in targets:
-                      found.append({'owner':owner,'fields':{k:v for k,v in x.items() if not isinstance(v,(dict,list))},'accepted_names':x.get('accepted_names')})
-                  for v in x.values():
-                      if isinstance(v,(list,dict)):visit(v,owner)
-              elif isinstance(x,list):
-                  for v in x:visit(v,owner)
-          visit(ledger)
-          (out/'ledger.json').write_text(json.dumps(found,indent=2))
-          print('Collected bounded bridge, select and secondary-interface evidence; no source changes.')
+          import pathlib
+          p=pathlib.Path('src/Code/GameEngine/Source/GameLogic/Map/TerrainLogic.cpp')
+          raw=p.read_bytes()
+          nl=b'\r\n' if b'\r\n' in raw else b'\n'
+          marker=b'// FUNCTION: BFME2 0x0027FD2A '
+          assert raw.count(marker)==1
+          start=raw.index(nl,raw.index(marker))+len(nl)
+          end=raw.find(b'// FUNCTION:',start)
+          assert end>start and not raw[start:end].strip()
+          body="Real Bridge::getBridgeHeight(const Coord3D *pos, Coord3D *normal)\n{\n\tif (m_polygonTrigger)\n\t{\n\t\tReal fromWidthX = m_bridgeInfo.fromRight.x - m_bridgeInfo.fromLeft.x;\n\t\tReal fromWidthY = m_bridgeInfo.fromRight.y - m_bridgeInfo.fromLeft.y;\n\t\tReal toWidthX = m_bridgeInfo.toRight.x - m_bridgeInfo.toLeft.x;\n\t\tReal toWidthY = m_bridgeInfo.toRight.y - m_bridgeInfo.toLeft.y;\n\t\tCoord3D direction;\n\t\tdirection = m_bridgeInfo.to;\n\t\tdirection.sub(&m_bridgeInfo.from);\n\t\tCoord3D fromNormal(-fromWidthY, fromWidthX, 0.0f);\n\t\tCoord3D toNormal(toWidthY, -toWidthX, 0.0f);\n\t\tif (fromNormal.x * direction.x + direction.y * fromNormal.y < 0.0f)\n\t\t\tfromNormal.scale(-1.0f);\n\t\tif (toNormal.y * direction.y + direction.x * toNormal.x > 0.0f)\n\t\t\ttoNormal.scale(-1.0f);\n\t\tfromNormal.normalize();\n\t\ttoNormal.normalize();\n\n\t\tReal fromDistance = (pos->x - m_bridgeInfo.from.x) * fromNormal.x\n\t\t\t+ (pos->y - m_bridgeInfo.from.y) * fromNormal.y;\n\t\tReal toDistance = (pos->x - m_bridgeInfo.to.x) * toNormal.x\n\t\t\t+ (pos->y - m_bridgeInfo.to.y) * toNormal.y;\n\t\tReal scale = 1.0f / (toDistance + fromDistance);\n\t\tReal fromWeight = scale * toDistance;\n\t\tReal toWeight = scale * fromDistance;\n\t\tReal toHeight = (m_bridgeInfo.from.z - m_bridgeInfo.to.z) * fromWeight + m_bridgeInfo.to.z;\n\t\tReal fromHeight = (m_bridgeInfo.to.z - m_bridgeInfo.from.z) * toWeight + m_bridgeInfo.from.z;\n\t\tReal height = toHeight * (1.0f - fromWeight) + fromHeight * (1.0f - toWeight);\n\t\tif (normal)\n\t\t{\n\t\t\tnormal->x = normal->y = 0.0f;\n\t\t\tnormal->z = 1.0f;\n\t\t}\n\t\treturn height;\n\t}\n\n\tVector3 left1(m_bridgeInfo.fromLeft.x, m_bridgeInfo.fromLeft.y, m_bridgeInfo.fromLeft.z);\n\tVector3 right1(m_bridgeInfo.fromRight.x, m_bridgeInfo.fromRight.y, m_bridgeInfo.fromRight.z);\n\tVector3 left2(m_bridgeInfo.toLeft.x, m_bridgeInfo.toLeft.y, m_bridgeInfo.toLeft.z);\n\tPlaneClass plane(left1, right1, left2);\n\tconst Real factor = 1000.0f;\n\tVector3 bottom(pos->x, pos->y, 0);\n\tVector3 top(pos->x, pos->y, factor);\n\tReal t;\n\tplane.Compute_Intersection(bottom, top, &t);\n\tif (normal)\n\t{\n\t\tnormal->x = plane.N.X;\n\t\tnormal->y = plane.N.Y;\n\t\tnormal->z = plane.N.Z;\n\t}\n\treturn t * factor;\n}\n"
+          p.write_bytes(raw[:start]+body.encode().replace(b'\n',nl)+nl+raw[end:])
+          PY
+          git add -u
+          git -c core.whitespace=cr-at-eol diff --cached --check
+          git commit -m "Reconstruct retail bridge height calculation"
+          git rev-parse HEAD >/tmp/bridge-check/head.txt
+          git rev-parse HEAD^{tree} >/tmp/bridge-check/tree.txt
+          git diff --binary "$BASE" HEAD >/tmp/bridge-check/candidate.patch
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.cache/bfme2-rebuild
+            ~/.config/bfme2-rebuild
+            ~/.cache/bfme2-judge
+          key: bfme2-vc71-toolchain-v1-${{ hashFiles('docs/compiler-image.md', 'tools/local_check/setup_toolchain.py') }}
+          restore-keys: |
+            bfme2-vc71-toolchain-v1-
+      - name: Install and verify VC++ host
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo dpkg --add-architecture i386
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends wine wine32:i386 g++ llvm-18-dev
+          python3 tools/local_check/setup_toolchain.py
+      - name: Run full native precheck
+        shell: bash
+        run: |
+          set +e
+          python3 tools/local_check/precheck.py --base main --head HEAD --backend host --json /tmp/bridge-check/precheck.json >/tmp/bridge-check/precheck.txt 2>&1
+          rc=$?
+          echo "$rc" >/tmp/bridge-check/exit.txt
+          tail -n 50 /tmp/bridge-check/precheck.txt
+          exit 0
+      - name: Collect measured bridge diff
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib,json,sys,subprocess,os,tempfile
+          out=pathlib.Path('/tmp/bridge-check')
+          if not (out/'precheck.json').is_file(): sys.exit(0)
+          data=json.loads((out/'precheck.json').read_text())
+          rows=[r for r in data.get('functions',[]) if int(r['rva'],16)==0x27fd2a]
+          print('Native verdict:', (out/'exit.txt').read_text().strip(), 'targets:', rows, 'counts:', data.get('counts'), 'rules:', data.get('rules'))
+          if rows:
+              sys.path.insert(0,str(pathlib.Path('tools/local_check').resolve()))
+              import precheck
+              j=precheck.JudgeRunner('host',precheck.load_toolchain(None,auto_setup=False),pathlib.Path.cwd())
+              if rows[0]['after'] != 'MATCH':
+                  with (out/'target-diff.txt').open('w') as log:
+                      subprocess.run([sys.executable,'tools/judge/bin/judge.py','HEAD',rows[0]['tu'],'--diff',rows[0]['rva']],env=j._host_env(),stdout=log,stderr=subprocess.STDOUT,check=False,timeout=180)
+              elif (out/'exit.txt').read_text().strip()=='0':
+                  with tempfile.TemporaryDirectory(prefix='bridge-proof-') as scratch:
+                      doc=j((out/'head.txt').read_text().strip(),[rows[0]['tu']],pathlib.Path(scratch))
+                      table=precheck.results_table(doc)
+                      proof=[r for item in table.values() for r in item['rows'] if int(r['rva'],16)==0x27fd2a]
+                      (out/'proof.json').write_text(json.dumps(proof,indent=2))
           PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
         with:
-          name: bounded-native-witnesses
-          path: /tmp/native-evidence/
+          name: bridge-height-native
+          path: /tmp/bridge-check/
           if-no-files-found: error
