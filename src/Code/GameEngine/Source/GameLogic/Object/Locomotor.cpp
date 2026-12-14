@@ -21,6 +21,7 @@
 #include "Common/GlobalData.h"
 #include "GameLogic/Object/LocomotorStore.h"
 #include "GameLogic/Object/LocomotorSet.h"
+#include "GameLogic/PathNode.h"
 #include "Common/NameKeyGenerator.h"
 #include "Common/INI.h"
 #include "Common/Xfer.h"
@@ -32,6 +33,9 @@
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Path.h"
+#include "GameLogic/Module/ContainModule.h"
+#include "GameLogic/Module/HordeContainInterface.h"
+#include "GameLogic/AIPathfind.h"
 extern float g_secondsPerLogicFrame;
 
 // The locomotor store singleton (retail VA 0x00DFDC5C).
@@ -99,6 +103,19 @@ static Real calcSlowDownDist(Real curSpeed, Real minSpeed, Real maxBraking)
 
 // FUNCTION: BFME2 0x001E3557 size=58 name=?rva001E3557@Locomotor@@QAE_NXZ evidence=P:provisional (wb-file) tier=B hypothesis:mm1-neighbour-callers
 // FUNCTION: BFME2 0x001E3591 size=37 name=?rva001E3591@Path@@QAE_NXZ evidence=S:strong (caller-this) tier=B hypothesis:mm1-contiguity-callers
+Bool Path::rva001E3591()
+{
+	PathNode *node = NULL;
+	if (m_path)
+		node = m_unk0x10;
+	if (!node)
+		return false;
+	PathNode *next = node->m_next;
+	if (!next)
+		next = node;
+	return next->m_id != 0x7FFFFFFF;
+}
+
 // FUNCTION: BFME2 0x001E35B6 size=7 name=?get@Rva001E35B6MaskedDwordField@@QBEHXZ evidence=?:placeholder tier=B hypothesis:mm1-contiguity-callers
 // FUNCTION: BFME2 0x001E35BD size=13 name=?rva001E35BD@Rva001E35BD@@QBEHXZ evidence=?:placeholder tier=B hypothesis:mm1-contiguity-callers
 // FUNCTION: BFME2 0x001E35CA size=21 name=??0Overridable@@QAE@XZ evidence=N:ledger tier=B hypothesis:mm1-contiguity-callers
@@ -128,6 +145,10 @@ Overridable::~Overridable()
 // FUNCTION: BFME2 0x001E3647 size=50 name=?rva001E3647Pos@Pathfinder@@QAEPAXHPBVCoord3D@@@Z evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=A
 
 // FUNCTION: BFME2 0x001E3679 size=21 name=?Rva001E3679@@YA_NH@Z evidence=?:placeholder tier=A
+Bool Rva001E3679(Int layer)
+{
+	return layer >= 2 && layer <= LAYER_LAST;
+}
 
 // FUNCTION: BFME2 0x001E368E size=11 name=?Rva001E368E@@YA_NH@Z evidence=?:placeholder tier=A
 
@@ -676,6 +697,9 @@ Rva001E4912 *Rva001E4912::rva001E4912(Int unused, UnsignedInt first, UnsignedInt
 // FUNCTION: BFME2 0x001E4981 size=51 name=?clearModelConditionState@Object@@QAEXI@Z evidence=N:ledger tier=A
 
 // FUNCTION: BFME2 0x001E49B4 size=49 name=?setModelConditionState@Object@@QAEXI@Z evidence=N:ledger tier=A
+// Retail keeps an uncalled out-of-line copy of the header inline; taking its address emits it.
+// Typed on the first base class so the member pointer is one word and needs no dynamic initializer.
+void (Thing::*ObjectSetModelConditionState)(UnsignedInt) = static_cast<void (Thing::*)(UnsignedInt)>(&Object::setModelConditionState);
 
 // FUNCTION: BFME2 0x001E49E5 size=105 name=?clearAndSetModelConditionState@Object@@QAEXII@Z evidence=N:ledger tier=A
 
@@ -1455,8 +1479,136 @@ void LocomotorSet::clear()
 // FUNCTION: BFME2 0x001E7ECA size=1527 name=?rva001E7ECA@Locomotor@@QAE_NPAVObject@@PBVCoord3D@@@Z evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=A
 
 // FUNCTION: BFME2 0x001E84E5 size=455 name=?locoUpdate_maintainCurrentPosition@Locomotor@@QAE_NPAVObject@@@Z evidence=N:ledger tier=A
+// Zero Hour's locoUpdate_maintainCurrentPosition without the physics argument: remember where to
+// stay, drop the turn and walk conditions of a unit that stopped moving, then hold position the
+// way the appearance does (wings circle). Answers whether it must be called again next frame.
+Bool Locomotor::locoUpdate_maintainCurrentPosition(Object *obj)
+{
+	if (obj == NULL)
+		return false;
+
+	m_unk0x68 = *obj->getTransformMatrix();
+	if (!getFlag(MAINTAIN_POS_IS_VALID))
+	{
+		m_unk0x08 = *obj->getPosition();
+		m_flags |= (1 << MAINTAIN_POS_IS_VALID);
+	}
+
+	if (!obj->getModelConditionFlags().testShifted((ModelConditionFlagType)61))
+	{
+		obj->clearModelConditionState(133);
+		obj->clearModelConditionState(134);
+		obj->clearModelConditionState(137);
+		obj->clearModelConditionState(138);
+		obj->clearModelConditionState(135);
+		obj->clearModelConditionState(136);
+		obj->clearModelConditionState(131);
+	}
+
+	m_flags &= ~(1 << IS_BRAKING);
+	m_unk0x98 = false;
+	if (obj->m_physics == NULL)
+		return true;
+
+	Bool requiresConstantCalling = true;	// assume the worst.
+	switch (m_template->m_appearance)
+	{
+		case 0:
+		case 4:
+		case 7:
+			m_currentSpeed = 0.0f;
+			clearMovingCondition(obj);
+			requiresConstantCalling = false;
+			break;
+		case 1:
+			m_currentSpeed = 0.0f;
+			clearMovingCondition(obj);
+			requiresConstantCalling = false;
+			break;
+		case 6:
+			m_currentSpeed = 0.0f;
+			clearMovingCondition(obj);
+			requiresConstantCalling = false;
+			break;
+		case 8:
+			clearMovingCondition(obj);
+			requiresConstantCalling = false;
+			break;
+		case 2:
+		case 5:
+			m_currentSpeed = 0.0f;
+			requiresConstantCalling = true;
+			break;
+		case 3:
+			maintainCurrentPositionWings(obj);
+			requiresConstantCalling = true;
+			break;
+		default:
+			m_currentSpeed = 0.0f;
+			clearMovingCondition(obj);
+			requiresConstantCalling = true;
+			break;
+	}
+
+	// but we do need to do this even if not moving, for hovering things.
+	if (rva001E7ECA(obj, &m_unk0x08))
+		requiresConstantCalling = true;
+
+	obj->setTransformMatrix(&m_unk0x68);
+	return requiresConstantCalling;
+}
 
 // FUNCTION: BFME2 0x001E8730 size=413 name=?DoXfer@LocomotorSet@@UAEXPAVXfer@@@Z evidence=N:ledger tier=A
+// Zero Hour's LocomotorSet::xfer: the count, then each locomotor as its template name and its own
+// snapshot; on load the set must be empty and every name must be a known template. Version 2 adds
+// the scales-walls flag after the surfaces mask and the downhill flag.
+void LocomotorSet::xfer(Xfer *xfer)
+{
+	if (xfer->IsLightCRC())
+		return;
+
+	Xfer::Version version(1, 2);
+	*xfer == version;
+
+	UnsignedShort count = m_locomotors.size();
+	*xfer == count;
+
+	if (xfer->IsStoring())
+	{
+		for (_STL::vector<Locomotor *>::iterator it = m_locomotors.begin(); it != m_locomotors.end(); ++it)
+		{
+			Locomotor *loco = *it;
+			AsciiString name = loco->getTemplateName();
+			*xfer == name;
+			*xfer == *loco;
+		}
+	}
+	else
+	{
+		if (m_locomotors.empty() == FALSE)
+			throw XferException(4, 0);
+
+		for (UnsignedShort i = 0; i < count; ++i)
+		{
+			AsciiString name;
+			*xfer == name;
+
+			const LocomotorTemplate *lt = TheLocomotorStore->findLocomotorTemplate(TheNameKeyGenerator->nameToKey(name));
+			if (lt == NULL)
+				throw XferException(5, 0);
+
+			Locomotor *loco = TheLocomotorStore->newLocomotor(lt, false);
+			*xfer == *loco;
+			m_locomotors.push_back(loco);
+		}
+	}
+
+	*xfer == m_validLocomotorSurfaces;
+	*xfer == m_downhillOnly;
+	if (version.m_minimum >= 2)
+		*xfer == m_scalesWalls;
+}
+
 // FUNCTION: BFME2 0x001E88CE size=92 name=?addLocomotor@LocomotorSet@@QAEXPBVLocomotorTemplate@@_N@Z evidence=N:ledger tier=A
 void LocomotorSet::addLocomotor(const LocomotorTemplate *lt, Bool flag)
 {
@@ -1497,6 +1649,58 @@ void Locomotor::moveTowardsPositionSteered(Object *obj, const Coord3D &goalPos, 
 // FUNCTION: BFME2 0x001E9A00 size=1627 name=?rva001E9A00@Locomotor@@QAE_NPAVObject@@MPAMPAVRva00375A73Context@@@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x001EA0F4 size=475 name=?locoUpdate_moveTowardsAngle@Locomotor@@QAEXPAVObject@@M@Z evidence=N:ledger tier=A
+// Zero Hour's locoUpdate_moveTowardsAngle without physics. A turn sharper than MaxTurnWithoutReform
+// reforms the horde the object leads around the new heading first. Without a minimum speed the
+// object turns in place toward a point far along the angle.
+void Locomotor::locoUpdate_moveTowardsAngle(Object *obj, Real goalAngle)
+{
+	m_flags &= ~(1 << MAINTAIN_POS_IS_VALID);
+
+	if (obj == NULL || m_template == NULL)
+		return;
+
+	// skip moveTowardsAngle if physics say you're stunned
+	if (isShockStunned(obj))
+		return;
+
+	m_unk0x68 = *obj->getTransformMatrix();
+	Real relAngle = normalizeAngle(goalAngle - obj->getOrientation());
+	Real maxTurn = m_template->m_maxTurnWithoutReform;
+	if (Cos(relAngle) < Cos(maxTurn))
+	{
+		ContainModuleInterface *contain = obj->getContain();
+		HordeContainInterface *horde = contain ? contain->getHordeContainInterface() : NULL;
+		if (horde)
+		{
+			horde->hordeSlot15();
+			setMatrixOrientation(goalAngle);
+			obj->_setTransformMatrix(&m_unk0x68);
+			horde->performReform();
+		}
+	}
+
+	Real minSpeed = getMinSpeed(obj);
+	if (minSpeed > 0.0f)
+	{
+		// can't stay in one place; move in the desired direction at min speed.
+		Coord3D desiredPos = *obj->getPosition();
+		desiredPos.x += Cos(goalAngle) * minSpeed * 2;
+		desiredPos.y += Sin(goalAngle) * minSpeed * 2;
+
+		// pass a huge num for "dist to goal", so that we don't think we're nearing
+		// the destination and thus slow down...
+		const Real onPathDistToGoal = 99999.0f;
+		rva001E9083(obj, &desiredPos, onPathDistToGoal, minSpeed);
+	}
+	else
+	{
+		Coord3D desiredPos = *obj->getPosition();
+		desiredPos.x += Cos(goalAngle) * 1000.0f;
+		desiredPos.y += Sin(goalAngle) * 1000.0f;
+		rotateObjTowardsPosition(obj, &desiredPos, NULL);
+		rva001E7ECA(obj, obj->getPosition());
+	}
+}
 
 // FUNCTION: BFME2 0x001EA2CF size=223 name=?setLocomotorAndBaseSpeed@LocomotorSet@@QAEXPAVINI@@PAVThingTemplate@@@Z evidence=N:ledger tier=A
 

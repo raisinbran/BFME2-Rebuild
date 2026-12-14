@@ -23,6 +23,7 @@ class Pathfinder;
 class Vector3;
 class Bridge;
 class Xfer;
+struct RGBColor;
 #include <stddef.h>
 #include "Common/GameType.h"
 #include "Common/AsciiString.h"
@@ -107,10 +108,15 @@ public:
 };
 typedef char PathfindRequestRingSize[(sizeof(PathfindRequestRing) == 0x808) ? 1 : -1];
 
+// Zero Hour's debug icon hook (W3DDebugIcons.cpp; its AI files declare it where they use it). Retail's body is
+// empty and folded onto the shared one-byte return.
+void addIcon(const Coord3D *pos, Real width, Int numFramesDuration, RGBColor color);
+
 // Wall layers: 17..64 (0x002E6E8A; IsPointOnWall 0x002E940F treats any layer
 // above 16 as a wall and GetWallHeight 0x002EF68C calls this).
 Bool isWallLayer(Int layer);
 Bool Rva001E3679(Int layer);
+Int Rva002EDE5B(Object *obj, Coord3D *pos);
 ICoord2D *Rva002E7875WorldToCell(ICoord2D *cell, Bool centerInCell, const Coord3D *pos);
 
 // A cell's world position (0x002E79A8): the cell's centre (or near corner when
@@ -325,6 +331,10 @@ public:
  bool QuickDoesPathExist(Object *,const Coord3D *,const Coord3D *,const LocomotorSet *);
  // Re-settles an object's pathfind layer (PhysicsBehavior::update 0x0039114B).
  void AdjustLayer(Object *obj);
+	PathfindCell *Rva002EDF44(Object *obj);	// (map placeholder name) the cell under the object, centred for its footprint, on its own layer
+	Bool rva002EAA41(Object *obj, Int cellX, Int cellY, PathfindLayerEnum layer, Int iRadius, Bool centerInCell);	// (map placeholder name) whether the object's footprint fits on the cell
+	Bool rva002ED313(Object *obj);	// (map placeholder name) whether the object's footprint at its own position is free
+	Bool rva002F57E6(Object *obj, const LocomotorSet &locomotorSet, Bool isHuman, Int cellX, Int cellY, PathfindLayerEnum layer, Int iRadius, Bool center, Coord3D *dest, Real originalZ, Int *allyCount);	// (map placeholder name) Zero Hour's checkForAdjust
  void AdjustFlingDestination(Object *obj, const Coord3D *from, Coord3D *dest);
 
 	void * getObstacleID(Int, Int);	// 0x001e4461 N:ledger
@@ -341,10 +351,13 @@ public:
 	void SetBridgeStateRepaired(Int, Bool);	// 0x002e7205 N:ledger
 	Bool IsValidMovementTerrain(PathfindLayerEnum, const Locomotor *, const Coord3D *);	// 0x002e7296 N:ledger
 	void SetDebugPathPosition(const Coord3D *);	// 0x002e74b5 N:ledger
+	void SetDebugPath(Path *);
+	void setIgnoreObstacleID(ObjectID id);
 	Locomotor *ChooseBestLocomotorForPosition(PathfindLayerEnum layer, LocomotorSet *locomotorSet, const Coord3D *pos);	// (Zero Hour's chooseBestLocomotorForPosition) the set's first locomotor that can enter the cell's type
 	Path *getDebugPath();	// (Zero Hour's name; folded): returns +0x58
 	const Coord3D *getDebugPathPosition();	// (Zero Hour's name; folded): the address of +0x4C
 	Bool IsPointOnRamp(const Coord3D *);	// 0x002e757d N:ledger
+	void rva002EFB3A();	// map placeholder name; Zero Hour's doDebugIcons
 	Bool rva002E9442(const Vector3 &from, const Vector3 &to, Vector3 *pos);	// map placeholder name; TerrainLogic::pickBridge falls back to it
 	PathfindLayerEnum rva002ED236(Object *obj, Coord3D pos);	// map placeholder name; TerrainLogic::getLayerForDestination asks it for a ground destination
 	void clip(Coord3D *, Coord3D *);	// 0x002e75a3 N:ledger
@@ -382,7 +395,7 @@ public:
 	Bool IsValidHordeMemberRegularMovement(Object *, const Coord3D *, const Coord3D *, const Coord3D *);	// 0x002f06a3 N:ledger
 	void UpdateLayer(Object *, PathfindLayerEnum);	// 0x002f11a1 N:ledger
 	Int _GetAdjacentUnits(Object *, const Coord3D *, Int *);	// 0x002f133c N:ledger
-	Int IsLinePassable(void *, void *, PathfindLayerEnum, const Coord3D *, const Coord3D *, void *, Int, Int);	// 0x002f1af4 N:ledger
+	Bool IsLinePassable(const Object *, Int, PathfindLayerEnum, const Coord3D *, const Coord3D *, Bool, Bool, Bool);	// 0x002f1af4 N:ledger
 	Bool IsLineBlocked(void *, void *, PathfindLayerEnum, const Coord3D *, const Coord3D *);	// 0x002f1b32 N:ledger
 	Int IsLinePassableForOptimize(void *, void *, PathfindLayerEnum, const Coord3D *, const Coord3D *, void *);	// 0x002f1b66 N:ledger
 	Bool IsHordeMeleeLinePassable(void *, void *, PathfindLayerEnum, const Coord3D *, const Coord3D *);	// 0x002f1ba2 N:ledger
@@ -475,7 +488,7 @@ public:
 	PathfindCell *m_blockOfMapCells;			// +0x0C (donor name; NewMap's cell block)
 	PathfindCell **m_map;					// +0x10 (donor name; column pointers into the block)
 	IRegion2D m_extent;					// +0x14 cell bounds, inclusive (getCell)
-	UnsignedByte m_unk0x24[0x10];				// +0x24
+	IRegion2D m_logicalExtent;				// +0x24 (donor name) cell bounds of the logical map, inclusive
 	void *m_unk0x34;					// +0x34 zeroed by the ctor
 	UnsignedByte m_unk0x38[0x10];				// +0x38
 	ObjectID m_ignoreObstacleID;				// +0x48 (donor name; IsValidObjectMovement 0x002EE64A saves and restores it)

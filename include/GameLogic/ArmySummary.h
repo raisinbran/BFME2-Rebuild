@@ -9,13 +9,19 @@
 
 class ArmySummaryListener;
 class ArmySummary;
+class ObjectTypes;
 class UnicodeString;
 
 // Looks up the localized name of the army summary's label.
 UnicodeString GetArmySummaryName(ArmySummary *summary);
 
 // Native copies increment entry +0xB0 and release the +0xAC base.
-typedef AptRef<ArmySummaryEntry> ArmySummaryEntryRef;
+// GetEntry returns it by value as a struct.
+struct ArmySummaryEntryRef : public AptRef<ArmySummaryEntry>
+{
+	ArmySummaryEntryRef() {}
+	ArmySummaryEntryRef(ArmySummaryEntry *entry) : AptRef<ArmySummaryEntry>(entry) {}
+};
 
 // The listener registry at ArmySummary +0x04.
 class ArmySummaryListenerList
@@ -39,6 +45,11 @@ public:
 	virtual ~ArmySummary();
 	virtual const char *GetSnapshotName() const;
 
+	Int find(Int id) const;
+	ArmySummaryEntry *findEntry(Int id) const;
+	ArmySummaryEntryRef GetEntry(Int id);	// a counted reference to the entry with this ID, or null
+	Bool HasDelayedCarryoverUnitOfTypes(ObjectTypes *types);
+
 	// The reinforcement and engagement timers (the names are the ledger's placeholders).
 	void rva0040C985(Int frame);			// 0x0040C985: start engaging at the frame, due after the reinforcement delay
 	Real rva0040C9A4();						// 0x0040C9A4: engagement progress, 0..1
@@ -49,6 +60,10 @@ public:
 	void rva0040CA3A(Int seconds);			// 0x0040CA3A: sets the reinforcement delay in logic frames and resets the state
 
 	friend UnicodeString GetArmySummaryName(ArmySummary *summary);
+	void Load(Bool, Bool, Int);
+	void CallReinforcementIntoBattle();	// a finished engagement is reinforced once
+
+	friend class ArmySummarySystem;
 
 protected:
 	virtual void loadPostProcess() {}	// slot 1, empty 0x000B3FD0
@@ -80,3 +95,31 @@ private:
 };
 
 typedef char ArmySummary_size[(sizeof(ArmySummary) == 0x68) ? 1 : -1];
+
+// GameLogic owns one at +0x184. The constructor at 0x0040E039 clears both
+// vectors and zeroes the two floats.
+class ArmySummarySystem : public Snapshot
+{
+public:
+	const AsciiString *GetArmyNameByID(Int id);
+	const AsciiString *GetArmyBannerByID(Int id);
+	Int GetArmyReinforcementStateByID(Int id);
+	void CallArmyToEngageInBattleByID(Int id);
+	Real GetArmyEngageProgressByID(Int id);
+	Int GetArmyReinforcementDelayByID(Int id);
+	Int GetArmyCurFramesToReinforceByID(Int id);
+	void CallArmyReinforcementIntoBattleByID(Int id);
+	Int GetArmyIDOfFirstWalkOnArmy();	// the living-world army ID of the first walk-on army summary
+
+protected:
+	virtual const char *GetSnapshotName() const;	// slot 2, 0x0040DBA3
+
+private:
+	ArmySummary *findArmySummary(Int id);	// the summary held by the living-world army with this ID
+
+	Real m_unk0x04;
+	Real m_unk0x08;
+	Bool m_unk0x0C;
+	Int m_unk0x10;
+	_STL::vector<Int> m_armyIDs;	// +0x14
+};

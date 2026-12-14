@@ -1,11 +1,21 @@
 #pragma once
 
 #include "GameClient/AptCallbackAdders.h"
+#include "GameClient/AptLoadMovieFrame.h"
 
 namespace StrategicHUD
 {
 class AbstractBattlePromptArmyPanelFactory;
 class BattlePromptArmyPanel;
+
+class AbstractBattlePromptArmyPanelFactory : public AptRefTarget
+{
+public:
+	virtual AptRef<AbstractBattlePromptArmyPanelFactory> Clone() = 0;
+	virtual TreeHintRef00217D4C CreateArmyPanelMovieClip(int level, const AsciiString &name) = 0;
+
+	TreeHintRef00217D4C CreateArmyPanel(int level, const AsciiString &name);
+};
 
 class BattlePromptPlayerPageMovieClip
 {
@@ -37,6 +47,8 @@ public:
 	void OnSwapButtonRollOut(const char *path);
 	void OnArmyPanelLoaded(const char *path);
 	void SetLayout(int layout);
+	void SetSwapButtonState(int index, bool enabled);
+	void SwapHeroArmyPanels(int first, int second);
 
 	struct SwapButtonState
 	{

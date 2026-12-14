@@ -93,10 +93,29 @@ const Video *VideoPlayer::getVideo(int index)
 }
 
 // FUNCTION: BFME2 0x00689450 size=125 name=?bfmeCopyVIA@@YAPAUBfmeElemVIA@@PAU1@00@Z evidence=N:ledger
+Video *copyVideos(Video *first, Video *last, Video *result)
+{
+	for (int count = last - first; count > 0; --count, ++first, ++result)
+	{
+		result->m_filename.set(first->m_filename);
+		result->m_internalName.set(first->m_internalName);
+		result->m_commentForWB.set(first->m_commentForWB);
+		result->m_hasSubtitles = first->m_hasSubtitles;
+		result->m_volume = first->m_volume;
+		result->m_isDefault = first->m_isDefault;
+		result->m_subtitleManager = first->m_subtitleManager;
+	}
+	return result;
+}
 
 // FUNCTION: BFME2 0x006894D0 size=14 name=?open@VideoPlayer@@UAEPAVVideoStreamInterface@@VAsciiString@@I@Z evidence=N:ledger
 
 // FUNCTION: BFME2 0x00689580 size=114 name=?rva00689580@VideoPlayer@@QAEXAAVAsciiString@@@Z evidence=?:placeholder
+void VideoPlayer::rva00689580(AsciiString &path)
+{
+	if (m_movieName)
+		path.format("Data/%s/Movies/", m_movieName().str());
+}
 
 // FUNCTION: BFME2 0x00689750 size=45 name=?rva00689750CopyWalk@@YAPAUElem28@@PAU1@00@Z evidence=?:placeholder
 

@@ -9,6 +9,7 @@
 #include "Common/Xfer.h"
 #include "Common/GlobalData.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/ObjectTypes.h"
 
 // Logic frames per second as a real (VA 0x00DBA4F4, after the msec-per-frame factor).
 extern Real LOGICFRAMES_PER_SECONDS_REAL;
@@ -33,6 +34,18 @@ void ArmySummary::rva0040C985(Int frame)
 }
 
 // FUNCTION: BFME2 0x0040C9A4 size=80 name=?rva0040C9A4@ArmySummary@@QAEMXZ evidence=?:placeholder tier=A
+Real ArmySummary::rva0040C9A4()
+{
+	Int duration = m_engageEndFrame - m_engageStartFrame;
+	if (duration <= 0)
+		duration = 1;
+	Real elapsed = TheGameLogic->m_frame - m_engageStartFrame;
+	Real total = duration;
+	Real progress = elapsed / total;
+	if (progress > 1.0)
+		return 1.0f;
+	return progress;
+}
 
 // FUNCTION: BFME2 0x0040C9F4 size=21 name=?rva0040C9F4@ArmySummary@@QAEHXZ evidence=?:placeholder tier=A
 Int ArmySummary::rva0040C9F4()
@@ -80,18 +93,62 @@ void ArmySummary::rva0040CA3A(Int seconds)
 // FUNCTION: BFME2 0x0040CB2C size=14 name=?get@Rva0040CB2CIndexedField@@QBEHH@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x0040CB3A size=63 name=?find@Rva0040CB3AIndexedField@@QBEHH@Z evidence=?:placeholder tier=A
+Int ArmySummary::find(Int id) const
+{
+	const IndexedEntry *first = m_entries.begin();
+	const IndexedEntry *end = m_entries.end();
+	while (first != end)
+	{
+		const IndexedEntry *middle = first + (end - first) / 2;
+		if (id == middle->id)
+			return middle - m_entries.begin();
+		if (id > middle->id)
+			first = middle + 1;
+		else
+			end = middle;
+	}
+	return -1;
+}
 
 // FUNCTION: BFME2 0x0040CB79 size=63 name=?rva0040CB79@Rva0040CB3AIndexedField@@QBEHPAVArmySummaryEntry@@@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x0040CBB8 size=31 name=?get@Rva0040CB3AIndexedField@@QBEHH@Z evidence=?:placeholder tier=A
+ArmySummaryEntry *ArmySummary::findEntry(Int id) const
+{
+	Int index = find(id);
+	if (index < 0)
+		return 0;
+	return m_entries[index].entry.get();
+}
 
 // FUNCTION: BFME2 0x0040CBD7 size=55 name=?GetEntry@ArmySummary@@QAE?AUArmySummaryEntryRef@@H@Z evidence=N:ledger tier=A
+ArmySummaryEntryRef ArmySummary::GetEntry(Int id)
+{
+	Int index = find(id);
+	if (index < 0)
+		return ArmySummaryEntryRef();
+	return m_entries[index].entry;
+}
 
 // FUNCTION: BFME2 0x0040CC0E size=13 name=?get@Rva0040CC0EIndexedField@@QBEHH@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x0040CC1B size=33 name=?findBySecond@Rva0040CC1BIndexedField@@QBEHH@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x0040CC3C size=83 name=?HasDelayedCarryoverUnitOfTypes@ArmySummary@@QAE_NPAVObjectTypes@@@Z evidence=N:ledger tier=A
+Bool ArmySummary::HasDelayedCarryoverUnitOfTypes(ObjectTypes *types)
+{
+	if (types->getListSize() == 0)
+		return FALSE;
+
+	_STL::vector<ScienceType>::const_iterator end = m_sciences.end();
+	for (_STL::vector<ScienceType>::const_iterator it = m_sciences.begin(); it != end; ++it)
+	{
+		ArmySummaryEntry *entry = findEntry(*it);
+		if (entry && types->isInSet(entry->m_unitTemplateName))
+			return TRUE;
+	}
+	return FALSE;
+}
 
 // FUNCTION: BFME2 0x0040CC8F size=55 name=?rva0040CC8F@ArmySummary@@QAEXXZ evidence=?:placeholder tier=A
 
@@ -129,20 +186,85 @@ Int ArmySummary::bfmeVal1038()
 // FUNCTION: BFME2 0x0040D2FD size=79 name=?rva0040D2FD@ArmySummarySystem@@QAEXHHPAURva0040D2FDVec@@@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x0040D34C size=26 name=?GetArmyNameByID@ArmySummarySystem@@QAEPBVAsciiString@@H@Z evidence=N:ledger tier=A
+const AsciiString *ArmySummarySystem::GetArmyNameByID(Int id)
+{
+	ArmySummary *summary = findArmySummary(id);
+	if (!summary)
+		return &AsciiString::TheEmptyString;
+	return &summary->m_armyName;
+}
+
 
 // FUNCTION: BFME2 0x0040D366 size=26 name=?GetArmyBannerByID@ArmySummarySystem@@QAEPBVAsciiString@@H@Z evidence=N:ledger tier=A
+const AsciiString *ArmySummarySystem::GetArmyBannerByID(Int id)
+{
+	ArmySummary *summary = findArmySummary(id);
+	if (!summary)
+		return &AsciiString::TheEmptyString;
+	return &summary->m_armyBanner;
+}
+
 
 // FUNCTION: BFME2 0x0040D380 size=22 name=?rva0040D380@ArmySummarySystem@@QAEHH@Z evidence=?:placeholder tier=A
+Int ArmySummarySystem::GetArmyReinforcementStateByID(Int id)
+{
+	ArmySummary *summary = findArmySummary(id);
+	if (!summary)
+		return 1;
+	return summary->m_reinforcementState;
+}
+
 
 // FUNCTION: BFME2 0x0040D396 size=32 name=?CallArmyToEngageInBattleByID@ArmySummarySystem@@QAEXH@Z evidence=N:ledger tier=A
+void ArmySummarySystem::CallArmyToEngageInBattleByID(Int id)
+{
+	ArmySummary *summary = findArmySummary(id);
+	if (summary)
+		summary->rva0040C985(TheGameLogic->m_frame);
+}
+
 
 // FUNCTION: BFME2 0x0040D3B6 size=31 name=?GetArmyEngageProgressByID@ArmySummarySystem@@QAEMH@Z evidence=N:ledger tier=A
+Real ArmySummarySystem::GetArmyEngageProgressByID(Int id)
+{
+	ArmySummary *summary = findArmySummary(id);
+	if (!summary)
+		return 0.0f;
+	return summary->rva0040C9A4();
+}
+
 
 // FUNCTION: BFME2 0x0040D3D5 size=19 name=?rva0040D3D5@ArmySummarySystem@@QAEHH@Z evidence=?:placeholder tier=A
+Int ArmySummarySystem::GetArmyReinforcementDelayByID(Int id)
+{
+	ArmySummary *summary = findArmySummary(id);
+	if (!summary)
+		return 0;
+	return summary->m_reinforcementDelayFrames;
+}
+
 
 // FUNCTION: BFME2 0x0040D3E8 size=23 name=?GetArmyCurFramesToReinforceByID@ArmySummarySystem@@QAEHH@Z evidence=N:ledger tier=A
+Int ArmySummarySystem::GetArmyCurFramesToReinforceByID(Int id)
+{
+	ArmySummary *summary = findArmySummary(id);
+	if (!summary)
+		return 0;
+	return summary->rva0040C9F4();
+}
+
 
 // FUNCTION: BFME2 0x0040D3FF size=64 name=?GetArmyIDOfFirstWalkOnArmy@ArmySummarySystem@@QAEHXZ evidence=N:ledger tier=A
+Int ArmySummarySystem::GetArmyIDOfFirstWalkOnArmy()
+{
+	for (UnsignedInt i = 0; i < m_armyIDs.size(); ++i)
+	{
+		ArmySummary *summary = findArmySummary(m_armyIDs[i]);
+		if (summary && summary->m_unk0x14)
+			return summary->m_livingWorldArmyID;
+	}
+	return 0;
+}
 
 // FUNCTION: BFME2 0x0040D43F size=48 name=?rva0040D43F@ArmySummarySystem@@QAEXPAVRva003F468D@@@Z evidence=?:placeholder tier=A
 
@@ -165,6 +287,10 @@ Int ArmySummary::bfmeVal1038()
 // FUNCTION: BFME2 0x0040DB0E size=68 name=?rva0040DB0E@Rva0040DB0ERegistry@@QAEHABVAsciiString@@@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x0040DBA3 size=6 name=?name@Rva0040DBA3Named@@QBEPBDXZ evidence=?:placeholder tier=A
+const char *ArmySummarySystem::GetSnapshotName() const
+{
+	return "ArmySummarySystem";
+}
 
 // FUNCTION: BFME2 0x0040DD3A size=156 name=?RemoveEntry@ArmySummary@@QAE?AURva0040DD3ARef@@H@Z evidence=N:ledger tier=A
 
@@ -246,6 +372,15 @@ const char *ArmySummary::GetSnapshotName() const
 // FUNCTION: BFME2 0x0040F497 size=846 name=?Load@ArmySummary@@QAEX_N0H@Z evidence=N:ledger tier=A
 
 // FUNCTION: BFME2 0x0040F7E5 size=24 name=?rva0040F7E5@BfmeY1038@@QAEXXZ evidence=?:placeholder tier=A
+void ArmySummary::CallReinforcementIntoBattle()
+{
+	if (m_reinforcementState == 3)
+	{
+		m_reinforcementState = 4;
+		Load(false, false, 0);
+	}
+}
+
 
 // FUNCTION: BFME2 0x0040F7FD size=129 name=?rva0040F7FD@BfmeY1038@@QAEXXZ evidence=?:placeholder tier=A
 
@@ -253,3 +388,10 @@ const char *ArmySummary::GetSnapshotName() const
 // FUNCTION: BFME2 0x0040F87E size=640 name=?rva0040F87E@ArmySummarySystem@@QAEXXZ evidence=?:placeholder tier=B hypothesis:mm1-neighbour-class
 
 // FUNCTION: BFME2 0x0040FAFE size=23 name=?CallArmyReinforcementIntoBattleByID@ArmySummarySystem@@QAEXH@Z evidence=N:ledger tier=B hypothesis:mm1-neighbour-class
+void ArmySummarySystem::CallArmyReinforcementIntoBattleByID(Int id)
+{
+	ArmySummary *summary = findArmySummary(id);
+	if (summary)
+		summary->CallReinforcementIntoBattle();
+}
+

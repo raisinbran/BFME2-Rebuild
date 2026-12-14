@@ -178,6 +178,10 @@ public:
 	void calcPhysicsXformHugeFourLegs(const Locomotor *locomotor, PhysicsXformInfo &info);	// 0x0027B47F
 	Bool calcPhysicsXform(PhysicsXformInfo &info);					// 0x0027BA95
 	void applyPhysicsXform(Matrix3D *mtx);							// 0x0027BB65
+	// Zero Hour's draw transform: the transform, times the instance matrix unless it
+	// is the identity, then applyPhysicsXform. draw calls it.
+	void rva0027BED0(Matrix3D *transformMtx);
+	Matrix3D *rva00271423();										// the instance matrix, interpolated per client frame
 
 protected:
 	void calcPhysicsXformTreads(const Locomotor *locomotor, PhysicsXformInfo &info);	// 0x00270817
@@ -220,11 +224,13 @@ public:
  void rva00271A80(Real t);			// 0x00271A80: +0xF4 = t; +0xF0 the +0xE8 range at t when +0xE4 is set
  void rva002752F8();				// 0x002752F8: rva00270644(0, -0.03), rva00272BE7, then +0x445 -> +0x446
  void rva00272BE7();				// 0x00272BE7: draw-module slot 28, then the third list's slot 18
+ void rva00272BAB(Int a, Int b);	// draw-module slot 27 with both values, then the third list's slot 17
  void setOrientation(Real);
  void rva00275DCE(Int,Real,Real,Real);
  DrawableAudioEvent rva00274CD8(const AsciiString &);
  Bool isDrawableEffectivelyHidden() const; // 0x00270260
  void drawIconUI();
+ void drawVeterancy(Bool evil, Int level);				// the rank marks above the health box: a large mark per five levels, a dot per level left
  void draw(View *view);
  ClientUpdateModule *findClientUpdateModule(NameKeyType key); // 0x0027449C (the client update module with that name key, or NULL)
  void rva002791E7(const ModelConditionFlags &flags, UnsignedInt a, UnsignedInt b);	// 0x002791E7 (Object::rva0028AE6D hands it the object's conditions, 0, 0)
@@ -247,6 +253,7 @@ public:
   Matrix3D *transforms, Int maxBones, Int unused) const;
 
  DrawModule **getDrawModules() const;							// 0x002B224B, +0x14C
+ void xferDrawableModules(Xfer *xfer);
  DrawableID getID() const;										// 0x0055A88B, +0x100
  Object *getObject() const { return m_object; }					// +0xFC
  Real getInstanceScale() const;							// 0x000788D3, out of line, reads +0x200
@@ -260,6 +267,8 @@ public:
  void setFullyObscuredByShroud(Bool fullyObscured);			// 0x00278C29
  void markTransformChanged(UnsignedInt frame);				// 0x0028A7EC
  const Coord3D *getPosition() const;								// 0x002763E6
+ const Coord3D *rva00276470() const;							// the position interpolated linearly between the last two logic frames
+ void rva002775C9(Coord3D *pos);								// the health box anchor: the horde's answer, else the position raised by the template's offset and the geometry
  // Out of line: WeaponFireSpecialAbilityUpdate::startUnpacking (0x0049283E) calls it.
  const Matrix3D *getTransformMatrix() const;
  void setPosition(const Coord3D *pos);
@@ -313,6 +322,7 @@ public:
 	void updateScriptAmbientSound();
 	void startAmbientSoundIfFlagged();									// starts the ambient sound when its flag is set
 	void rva00271547();									// 0x00271547: re-evaluates the hidden flags (setDrawableHidden calls it)
+	void rva00272DEE();									// the opacity update: the parent's opacity, else the pulse between +0xB8 and +0xBC, else the fade up to full
 	void rva0027167F(Int value);						// 0x0027167F, object-draw slot 16
 	void notifyDrawableDependencyCleared();				// 0x002716AC (map: placeholder), object-draw slot 18
 	void rva002716D3(Int value);						// 0x002716D3, object-draw slot 19
@@ -420,7 +430,7 @@ public:
 	Real m_unk0xC8;						// +0xC8
 	Real m_unk0xCC;						// +0xCC
 	Real m_unk0xD0;						// +0xD0
-	Int m_unk0xD4;						// +0xD4 (10 in the ctor)
+	UnsignedInt m_unk0xD4;				// +0xD4 (10 in the ctor); frames left in the opacity fade, converted and counted down unsigned
 	Real m_unk0xD8;						// +0xD8
 	Real m_unk0xDC;						// +0xDC
 	Real m_unk0xE0;						// +0xE0

@@ -1,17 +1,11 @@
 name: Fork VC++ 7.1 pre-check (claude.ai/code)
 
-# Runs ONLY on contributor forks so cloud sandboxes like claude.ai/code (which
-# can only attach the contributor's fork and lack local Wine/Docker) get full
-# G1-G8 source-rule + Visual C++ 7.1 byte-match feedback automatically.
-#
-# After pushing a branch to your fork, fetch the verdict purely via git:
-#   git fetch origin refs/precheck/<branch> && git show FETCH_HEAD:report.md
-
 on:
   push:
     branches-ignore:
       - main
       - 'ci-feedback/**'
+      - 'gh-readonly-queue/**'
   workflow_dispatch:
 
 permissions: {}
@@ -39,12 +33,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git remote add upstream https://github.com/Open-BFME/BFME2-Rebuild.git 2>/dev/null || \
-            git remote set-url upstream https://github.com/Open-BFME/BFME2-Rebuild.git
+          git remote add upstream https://github.com/Open-BFME/BFME2-Rebuild.git 2>/dev/null || git remote set-url upstream https://github.com/Open-BFME/BFME2-Rebuild.git
           git fetch --quiet upstream main
-          # precheck.py compares the local main ledger to the selected base.
-          # Keep that ref in sync with the upstream tip fetched above.
-          git branch -f main "$(git rev-parse upstream/main)"
+          if [ "$(git symbolic-ref --short -q HEAD || true)" != "main" ]; then
+            git branch -f main upstream/main
+          fi
 
       - name: Cache verified VC++ 7.1 toolchain
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
@@ -77,13 +70,10 @@ jobs:
         run: |
           set +e
           mkdir -p /tmp/fork-precheck
-          python3 tools/gates/gate.py . upstream/main HEAD --json /tmp/fork-precheck/gate.json > /tmp/fork-precheck/gate.txt 2>&1
+          BASE=$(git merge-base upstream/main HEAD)
+          python3 tools/gates/gate.py . "$BASE" HEAD --json /tmp/fork-precheck/gate.json > /tmp/fork-precheck/gate.txt 2>&1
           GATE_RC=$?
-          python3 tools/local_check/precheck.py \
-            --base upstream/main \
-            --head HEAD \
-            --backend host \
-            --json /tmp/fork-precheck/precheck.json > /tmp/fork-precheck/precheck.txt 2>&1
+          python3 tools/local_check/precheck.py --base upstream/main --head HEAD --backend host --skip-gate --json /tmp/fork-precheck/precheck.json > /tmp/fork-precheck/precheck.txt 2>&1
           PRECHECK_RC=$?
           echo "gate_rc=$GATE_RC" >> "$GITHUB_OUTPUT"
           echo "precheck_rc=$PRECHECK_RC" >> "$GITHUB_OUTPUT"
@@ -158,8 +148,23 @@ jobs:
           REPORT_TREE=$(printf '%b' "$TREE_INPUT" | git mktree)
           REPORT_COMMIT=$(printf 'precheck report for %s @ %.12s\n' "$GITHUB_REF_NAME" "$GITHUB_SHA" | \
             git -c user.name='github-actions[bot]' \
-                -c user.email='automation' \
+                -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
                 commit-tree "$REPORT_TREE")
+          # Check the report commit before publishing its ref.
+          python3 - "$REPORT_COMMIT" <<'PY'
+          import re, subprocess, sys
+          sha = sys.argv[1]
+          def git(*args):
+              return subprocess.check_output(['git', *args], text=True)
+          def safe_email(value):
+              return value.lower().endswith('@users.noreply.github.com') or value.lower() == 'noreply@github.com'
+          email = re.compile(r'[A-Z0-9._%+\[\]-]+@[A-Z0-9.-]+\.[A-Z]{2,}', re.I)
+          trailers = re.compile(r'(?im)^\s*(?:co.authored.by|generated.by|requested.by|assisted.by|signed.off.by|reviewed.by)\s*:')
+          author, committer, message = git('show', '-s', '--format=%ae%n%ce%n%B', sha).split('\n', 2)
+          texts = [message] + [git('show', sha + ':' + path) for path in git('ls-tree', '-r', '--name-only', sha).splitlines()]
+          if not safe_email(author) or not safe_email(committer) or any(trailers.search(t) or any(not safe_email(a) for a in email.findall(t)) for t in texts):
+              sys.exit('Report publication rejected by automated privacy check.')
+          PY
           git push --force origin "${REPORT_COMMIT}:${SAFE_REF}"
 
       - name: Reflect pre-check verdict in workflow status

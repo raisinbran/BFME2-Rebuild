@@ -4,18 +4,114 @@
 // Extent is a hypothesis; only Object VERIFIED establishes recovery.
 // Edges: left=unknown-rows right=unknown-rows
 #include "Common/VictorySystem.h"
+#include "Common/CellGrid.h"
+#include "Common/Xfer.h"
 // FUNCTION: BFME2 0x0040471B size=65 name=?rva0040471B@Rva0040471B@@QAEXPAVRva0040471BXfer@@@Z evidence=?:placeholder tier=B hypothesis:mm1-held-object-same-path
+void FactionVictoryParameters::xfer(Xfer *xfer)
+{
+    *xfer == m_name;
+    *xfer == m_unk0x4;
+    *xfer == m_unk0x8;
+    *xfer == m_unk0xC;
+    *xfer == m_unk0x10;
+}
 // FUNCTION: BFME2 0x0040475C size=37 name=?rva0040475C@Rva00404781@@QAEXXZ evidence=?:placeholder tier=B hypothesis:mm1-held-object-same-path
+void CellGridCell::clear()
+{
+    for (unsigned int i = 0; i < 20; ++i)
+    {
+        m_second[i] = 0.0f;
+        m_first[i] = 0.0f;
+    }
+    m_secondCount = 0;
+    m_firstCount = 0;
+}
 // FUNCTION: BFME2 0x00404781 size=77 name=?AddDeath@Rva00404781@@QAEXMHH@Z evidence=?:placeholder tier=B hypothesis:mm1-held-object-same-path
 // FUNCTION: BFME2 0x004047CE size=11 name=?rva004047CE@Rva004047CE@@QBEMH@Z evidence=?:placeholder tier=B hypothesis:mm1-held-object-same-path
 // FUNCTION: BFME2 0x004047D9 size=10 name=??AVector3@@QBEMH@Z evidence=N:ledger tier=B hypothesis:mm1-held-object-same-path
 // FUNCTION: BFME2 0x004047E3 size=286 name=?rva004047E3@Rva004047E3@@QAEXMM@Z evidence=?:placeholder tier=B hypothesis:mm1-held-object-same-path
+void CellGridCell::decay(Real scale, Real subtract)
+{
+    if (m_firstCount == 0 && m_secondCount == 0)
+        return;
+
+    if (m_firstCount == 0)
+    {
+        for (UnsignedInt player = 0; player < 20; ++player)
+        {
+            UnsignedInt mask = 1U << player;
+            if ((m_secondCount & mask) != 0)
+            {
+                m_second[player] *= scale;
+                m_second[player] -= subtract;
+                if (m_second[player] <= 0.0f)
+                {
+                    m_second[player] = 0.0f;
+                    m_secondCount &= ~mask;
+                }
+            }
+        }
+        return;
+    }
+
+    if (m_secondCount == 0)
+    {
+        for (UnsignedInt player = 0; player < 20; ++player)
+        {
+            UnsignedInt mask = 1U << player;
+            if ((m_firstCount & mask) != 0)
+            {
+                m_first[player] = scale * m_first[player] - subtract;
+                if (m_first[player] <= 0.0f)
+                {
+                    m_first[player] = 0.0f;
+                    m_firstCount &= ~mask;
+                }
+            }
+        }
+        return;
+    }
+
+    for (UnsignedInt player = 0; player < 20; ++player)
+    {
+        UnsignedInt mask = 1U << player;
+        if ((m_firstCount & mask) != 0)
+        {
+            m_first[player] = scale * m_first[player] - subtract;
+            if (m_first[player] <= 0.0f)
+            {
+                m_first[player] = 0.0f;
+                m_firstCount &= ~mask;
+            }
+        }
+        if ((m_secondCount & mask) != 0)
+        {
+            m_second[player] = scale * m_second[player] - subtract;
+            if (m_second[player] <= 0.0f)
+            {
+                m_second[player] = 0.0f;
+                m_secondCount &= ~mask;
+            }
+        }
+    }
+}
 // FUNCTION: BFME2 0x00404901 size=38 name=?above@Rva00404901Coefficients@@QBEHMM@Z evidence=?:placeholder tier=B hypothesis:mm1-held-object-same-path
 // FUNCTION: BFME2 0x00404927 size=54 name=?rva00404927@Rva00404927@@QAEHPAVRva00404781@@H@Z evidence=?:placeholder tier=B hypothesis:mm1-held-object-same-path
 // FUNCTION: BFME2 0x0040495D size=176 name=?rva0040495D@Rva0040495D@@QAEXPBVCoord3D@@MHPAX@Z evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=B hypothesis:mm1-held-object-same-path
 // FUNCTION: BFME2 0x00404A29 size=73 name=?rva00404A29@Rva004053C2@@QAEXXZ evidence=?:placeholder tier=B hypothesis:mm1-held-object-same-path
 // FUNCTION: BFME2 0x00404AA5 size=12 name=?rva00404AA5@Rva00404781@@QAEPAV1@XZ evidence=?:placeholder tier=B hypothesis:mm1-held-object-same-path
 // FUNCTION: BFME2 0x00404AB1 size=82 name=?rva00404AB1@Rva00404AB1@@QAEXPAVXfer@@@Z evidence=?:placeholder tier=B hypothesis:mm1-held-object-same-path
+void CellGridCell::xfer(Xfer *xfer)
+{
+    xfer->Version1();
+    for (UnsignedInt i = 0; i < 20; ++i)
+    {
+        *xfer == m_first[i];
+        *xfer == m_second[i];
+    }
+    *xfer == m_firstCount;
+    *xfer == m_secondCount;
+}
 // FUNCTION: BFME2 0x00404B03 size=105 name=?rva00404B03@VictorySystem@@QAEXXZ evidence=?:placeholder tier=B hypothesis:mm1-held-object-same-path
 // FUNCTION: BFME2 0x00404BA3 size=34 name=?rva00404BA3@Rva00404BA3InitializationView@@QAEPAU1@XZ evidence=?:placeholder tier=B hypothesis:mm1-held-object-same-path
 // FUNCTION: BFME2 0x00404BC5 size=46 name=??0BfmeStringRecord00404BF3@@QAE@ABVAsciiString@@@Z evidence=N:ledger tier=B hypothesis:mm1-held-object-same-path
@@ -52,4 +148,3 @@ const char *VictorySystem::GetSnapshotName() const
 // FUNCTION: BFME2 0x00405684 size=105 name=?rva00405684@Rva00404D70@@QAEPAUBfmeStringRecord00404BF3@@ABVAsciiString@@@Z evidence=?:placeholder
 
 // FUNCTION: BFME2 0x004056ED size=639 name=?DoXfer@VictorySystem@@UAEXPAVXfer@@@Z evidence=N:ledger
-

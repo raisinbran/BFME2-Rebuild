@@ -12,6 +12,9 @@ class Xfer;
 
 struct CellGridCell
 {
+    void clear();
+    void decay(Real scale, Real subtract);
+    void xfer(Xfer *xfer);
 	Real m_first[20];	// 0x00
 	Real m_second[20];	// 0x50
 	UnsignedInt m_firstCount;	// 0xA0

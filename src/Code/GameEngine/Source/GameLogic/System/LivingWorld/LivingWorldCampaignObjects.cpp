@@ -8,7 +8,7 @@
 #include "Common/INI.h"
 #include "Common/INI/FieldParse.h"
 #include "Common/Xfer.h"
-#include "Draft/LivingWorldManager.h"
+#include "GameLogic/LivingWorldManager.h"
 #include "GameLogic/SpawnArmy.h"
 
 void XferLivingWorldSpawnArmyID(Xfer *xfer, Int *spawnArmyID);
@@ -44,6 +44,10 @@ void parseSpawnArmy(INI *ini, void *, void *store, const void *)
 	ini->initFromINI(store, s_spawnArmyFieldParse);
 }
 // FUNCTION: BFME2 0x004E12D7 size=24 name=?Rva004E12D7Parse@@YAXPAX0@Z evidence=?:placeholder tier=A
+void XferLivingWorldSpawnArmyID(Xfer *xfer, Int *spawnArmyID)
+{
+	xfer->XferEnum("LivingWorldSpawnArmyID", spawnArmyID, sizeof(*spawnArmyID));
+}
 
 // FUNCTION: BFME2 0x004E12EF size=19 name=?rva004E12EF@@YAXPAVINI@@PAX1PBX@Z evidence=?:placeholder tier=A
 
@@ -86,6 +90,11 @@ void parseSpawnArmy(INI *ini, void *, void *store, const void *)
 // FUNCTION: BFME2 0x004E1A33 size=134 name=?Rva004E1A33Parse@@YAXPAVINI@@PAX1PBX@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x004E1AD5 size=26 name=?Rva004E1AD5Get@@YAXPAURva004E1AD5Item@@0PAX@Z evidence=?:placeholder tier=A
+void destroySpawnArmyRange(SpawnArmy *first, SpawnArmy *last, char *)
+{
+	for (; first != last; ++first)
+		first->~SpawnArmy();
+}
 
 // FUNCTION: BFME2 0x004E1BFC size=126 name=?Rva004E1BFCParse@@YAXPAVINI@@PAX1PBX@Z evidence=?:placeholder tier=A
 
@@ -98,6 +107,11 @@ void parseSpawnArmy(INI *ini, void *, void *store, const void *)
 // FUNCTION: BFME2 0x004E1F97 size=53 name=?rva004E1F97@Rva004E1F97@@QAEXPAURva004E1F97Node@@@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x004E1FCC size=24 name=?Rva004E1FCCGet@@YAXPAURva004E1AD5Item@@0@Z evidence=?:placeholder tier=A
+void destroySpawnArmies(SpawnArmy *first, SpawnArmy *last)
+{
+	char tag;
+	destroySpawnArmyRange(first, last, &tag);
+}
 
 // FUNCTION: BFME2 0x004E20AB size=76 name=?rva004E20AB@@YA_NPBURva004E20ABRec@@0@Z evidence=?:placeholder tier=A
 

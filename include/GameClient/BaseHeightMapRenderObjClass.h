@@ -16,6 +16,7 @@
 #include "Common/Snapshot.h"
 #include "WW3D2/RenderObjClass.h"
 #include "WW3D2/DX8CleanupHook.h"
+#include "WW3D2/TextureAsset.h"
 #include "WWMath/Vector3.h"
 
 class W3DTerrainLogic;
@@ -26,10 +27,13 @@ class W3DShroud;
 class W3DTaint;
 class W3DBibBuffer;
 class W3DPropBuffer;
+class W3DTreeBuffer;
 class W3DRoadBuffer;
 class W3DBridgeBuffer;
 class FrustumClass;
 class RefRenderObjListIterator;
+class VertexBufferClass;
+class IndexBufferClass;
 class Vector3;
 enum Scorches;
 
@@ -85,7 +89,9 @@ public:
 	virtual Real getMaxCellHeight(Real x, Real y) const;
 	virtual Int vslot147() = 0;
 
+	void updateScorches(void);	// 0x000678BB
 	void addScorch(Vector3 location, Real radius, Scorches type);	// 0x00067EA3
+	void drawScorches(void);	// 0x000693AE
 	Bool isClearLineOfSight(const Coord3D &start, const Coord3D &end) const;
 	Real EstimateMaxHeightAlongLine(const Coord3D &start, const Coord3D &end) const;
 	void CheckCorners(Int x, Int y, Int heightMax, Int heightMin, Int slopeMax, Int slopeMin, Bool *heightIn, Bool *slopeIn);
@@ -98,6 +104,8 @@ public:
 	UnsignedByte rva00067225(Real x, Real y);
 	Bool rva00067298(Real x, Real y);
 	UnsignedByte rva0006730B(Real x, Real y);
+	void rva0006ABE7(AsciiString textureName, Bool flag);
+	void rva0006ACBD(AsciiString textureName);
 	Bool evaluateAsVisibleCliff(Int x, Int y, Real tanImpassableRad);
 	void updateViewImpassableAreas(Bool partial, Int minX, Int maxX, Int minY, Int maxY);
 	void loadRoadsAndBridges(W3DTerrainLogic *terrain, Bool saveGame);
@@ -108,12 +116,16 @@ public:
 	void removeTerrainBibDrawable(DrawableID id);
 	void removeAllTerrainBibs();
 	void removeTerrainBibHighlighting();
+	void removeTree(Int id);	// Zero Hour's: forwards the tree id to the tree buffer
 	void removeTreesAndPropsForConstruction(const Coord3D *pos, const GeometryInfo &geom, Real angle);
 	void addProp(Int id, Coord3D location, Real angle, Real scale, const AsciiString &modelName, Bool flag);
+	Bool rva000683AC(Int id, Coord3D location, Real angle, Real scale);	// moves a prop already in the prop buffer
 
 	WorldHeightMap *getMap() const { return m_map; }
 	Real getTransparentWaterDepth() const { return m_transparentWaterDepth; }
 	Real getMinWaterOpacity() const { return m_minWaterOpacity; }
+	void setTransparentWaterDepth(Real depth) { m_transparentWaterDepth = depth; }
+	void setMinWaterOpacity(Real opacity) { m_minWaterOpacity = opacity; }
 
 protected:
 	virtual void loadPostProcess() {}
@@ -121,9 +133,11 @@ protected:
 	virtual void xfer(Xfer *xfer);
 
 public:
-	UnsignedByte m_unk0xCC[0xC];
-	Int m_unk0xD8;
-	Int m_unk0xDC;
+	VertexBufferClass *m_vertexScorch;
+	IndexBufferClass *m_indexScorch;
+	TextureAsset m_scorchTexture;
+	Int m_curNumScorchVertices;
+	Int m_curNumScorchIndices;
 	TScorch m_scorches[MAX_SCORCH_MARKS];
 	Int m_numScorches;
 	Int m_scorchesInBuffer;
@@ -148,7 +162,7 @@ public:
 	UnsignedByte m_unk0x3830[4];
 	Bool m_unk0x3834;		// the byte writeEnvironmentData saves after the water values
 	UnsignedByte m_unk0x3835[0x1B];
-	Snapshot *m_treeBuffer;
+	W3DTreeBuffer *m_treeBuffer;
 	Snapshot *m_unk0x3854;
 	W3DPropBuffer *m_propBuffer;
 	W3DBibBuffer *m_bibBuffer;
@@ -165,8 +179,9 @@ public:
 typedef char BaseHeightMapSize[(sizeof(BaseHeightMapRenderObjClass) == 0x3884) ? 1 : -1];
 typedef char TScorchSize[(sizeof(TScorch) == 0x1C) ? 1 : -1];
 typedef char BaseHeightMapScorchCountOffset[(offsetof(BaseHeightMapRenderObjClass, m_scorchesInBuffer) == 0x3794) ? 1 : -1];
-typedef char BaseHeightMapUnk0xD8Offset[(offsetof(BaseHeightMapRenderObjClass, m_unk0xD8) == 0xD8) ? 1 : -1];
-typedef char BaseHeightMapUnk0xDCOffset[(offsetof(BaseHeightMapRenderObjClass, m_unk0xDC) == 0xDC) ? 1 : -1];
+typedef char BaseHeightMapScorchTextureOffset[(offsetof(BaseHeightMapRenderObjClass, m_scorchTexture) == 0xD4) ? 1 : -1];
+typedef char BaseHeightMapScorchVertexCountOffset[(offsetof(BaseHeightMapRenderObjClass, m_curNumScorchVertices) == 0xD8) ? 1 : -1];
+typedef char BaseHeightMapScorchIndexCountOffset[(offsetof(BaseHeightMapRenderObjClass, m_curNumScorchIndices) == 0xDC) ? 1 : -1];
 typedef char BaseHeightMapUnk0x37D4Offset[(offsetof(BaseHeightMapRenderObjClass, m_unk0x37D4) == 0x37D4) ? 1 : -1];
 typedef char BaseHeightMapRoadBufferOffset[(offsetof(BaseHeightMapRenderObjClass, m_roadBuffer) == 0x386C) ? 1 : -1];
 typedef char BaseHeightMapMapOffset[(offsetof(BaseHeightMapRenderObjClass, m_map) == 0x37C0) ? 1 : -1];

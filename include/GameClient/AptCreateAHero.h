@@ -25,7 +25,9 @@
 #include "GameClient/BfmeAptGameWindow.h"
 
 class GameWindow;
+class AptMyHero;
 class CreateAHeroData;
+class CommandButton;
 
 // The hero list's sort order (the map spells it Rva005B61B3): two columns, the first tried then the second; the column values are 0/1 default hero
 // ascending/descending, 2/3 name, 4/5 class and subclass (rva005B61B3 0x005B61B3 switches on them).
@@ -73,10 +75,11 @@ public:
 		// One power's slot in the grid: its row and column (negative while unplaced) and whether it is available.
 		struct PowerCell
 		{
-			unsigned char m_unrecovered00[4];
+			const CommandButton *m_button;		// +0x00
 			int m_row;							// +0x04
 			int m_column;						// +0x08
-			unsigned char m_unrecovered0C[8];
+			int m_slot;							// +0x0C (the palantir button index, counted after the required buttons)
+			unsigned char m_unrecovered10[4];
 			bool m_available;					// +0x14
 		};
 		struct PowerRow
@@ -85,6 +88,7 @@ public:
 			PowerCell *m_cells[4];
 		};
 
+		void UpdatePalantirButtons();
 		PowerCell *GetPowerData(unsigned int row, unsigned int column);
 		PowerCell *FindPreviousCell(PowerCell *cell);
 		PowerCell *FindNextCell(PowerCell *cell);
@@ -201,6 +205,7 @@ public:
 	virtual WindowMsgHandledType input(unsigned int, unsigned int, unsigned int);	// 0x00513888 (slot 1)
 	virtual WindowMsgHandledType system(unsigned int, unsigned int, unsigned int);	// 0x005138B8 (slot 2)
 
+	AptMyHero *getHero() { return (AptMyHero *)m_myHero; }
 	int FrameUpdate();								// 0x005138E8 (slot 5 of the primary table): applies the held camera keys, updates the hero and tells every page whether it is current
 	void OnShowScreen(const char *);				// 0x005139B0
 	static void OpenScreen(int mode);				// 0x00513CDF: pushes CreateAHero.apt, starts the create-a-hero map and hands the screen its hero slot

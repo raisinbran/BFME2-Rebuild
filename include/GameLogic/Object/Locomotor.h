@@ -48,8 +48,10 @@ public:
 	{
 		IS_BRAKING = 0,							// moveTowardsPositionStep sets it while slowing for the goal (Zero Hour's order)
 		ALLOW_INVALID_POSITION = 1,				// setAllowInvalidPosition 0x00343095 (Zero Hour's order)
+		MAINTAIN_POS_IS_VALID = 2,				// locoUpdate_maintainCurrentPosition sets it with the maintain position +0x08 (Zero Hour's order)
 		PRECISE_Z_POS = 3,						// setUsePreciseZPos 0x002638E4 (Zero Hour's order: the flag before NO_SLOW_DOWN_AS_APPROACHING_DEST)
 		NO_SLOW_DOWN_AS_APPROACHING_DEST = 4,	// maintainCurrentPositionWings 0x001E7CDF sets it (Zero Hour's order)
+		ULTRA_ACCURATE = 6,						// Zero Hour's order (the flag before MOVING_BACKWARDS)
 		MOVING_BACKWARDS = 7,
 		CLOSE_ENOUGH_DIST_3D = 10	// the ctor sets it from the template's CloseEnoughDist3D
 	};
@@ -93,7 +95,12 @@ public:
 	Real getCurrentMaxSpeed(Object *obj);					// 0x001E48CF: +0x5C until frame +0x60, else getMaxSpeed
 	Int isAboveQuarterSpeed(Object *obj);					// 0x001E543F: +0x40 > getMaxSpeed * 0.25 (returns a 32-bit 1/0)
 	Bool isMovingBackwards() const;
+	Bool isUltraAccurate() const { return getFlag(ULTRA_ACCURATE); }
 	void updateCurrentSpeed(Real targetSpeed, Object *obj);	// 0x001E53D8: +0x40 steps toward the target by getMaxAcceleration, then 0..getMaxSpeed
+	Bool locoUpdate_maintainCurrentPosition(Object *obj);
+	Bool rva001E7ECA(Object *obj, const Coord3D *pos);		// Zero Hour's handleBehaviorZ (true while the height still has to change)
+	void rva001E9083(Object *obj, const Coord3D *goalPos, Real onPathDistToGoal, Real desiredSpeed);	// Zero Hour's locoUpdate_moveTowardsPosition
+	void locoUpdate_moveTowardsAngle(Object *obj, Real goalAngle);
 
 protected:
 	virtual void loadPostProcess() {}						// shared empty body

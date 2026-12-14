@@ -30,6 +30,8 @@ struct PathPoint
 {
 	PathNode *node;
 	Coord3D pos;
+
+	Int rva001E3511();							// the portal id of the node's successor (or of the node), 0x7FFFFFFF without a node
 };
 
 class Locomotor;
@@ -46,13 +48,16 @@ public:
 	void skipNonPortalNodes();												// 0x00363A78 (provisional name): +0x10 moves along +8 links until the next node has a portal id
 	Int GetNextPortalID();
 	Bool hasPortalNode();													// Caches whether any node carries a portal id
+	Bool rva001E3591();													// whether the current node's successor (or the node itself) carries a portal id
 	void updateLastNode(const Coord3D *pos);
 	void SetLastNodePortal(Int id);
 	Int computeSegmentCount(Real a, Real b);								// 0x003641AE (provisional name)
 	Coord3D *PeekPastClimbPortal(Coord3D *out);							// 0x00363DF9
+	Coord3D rva003641F2() const;											// position of the last node that is unclaimed or names a waypoint, else the head, else zero
 	Real computeFlightDistToGoal(const Coord3D *pos, Coord3D &goal);
 	void optimizeGroundPath(Int flag);
 	void SpliceAndPrepend(Path *other);
+	void appendNodeCopy(const PathNode *node);
 	void DoXfer(Xfer *xfer);
 	PathNode *getLastNode() const { return m_pathTail; }					// inline (Zero Hour's): AIMoveAwayPanicState::update 0x00347B3D reads +0x08
 

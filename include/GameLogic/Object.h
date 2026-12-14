@@ -333,6 +333,7 @@ public:
 	void *rva0028BD3A() const;							// 0x0028BD3A: the first slot-33 answer
 	WallHubBehaviorInterface *getWallHubInterface(UnsignedInt options);	// the wall hub registered under these Options; options 0 takes the first
 	Bool isSlaved() const;								// 0x0028C4ED (map: placeholder): any slaved-update interface
+	ObjectID rva0028C513() const;						// the first slaved-update interface's slaver
 	void setWeaponSetFlag(WeaponSetType);
 	// (WeaponSetSpecialAbilityUpdate 0x0049251D, HeroModeSpecialAbilityUpdate 0x00492231/0x0049226C, TeleportSpecialAbilityUpdate 0x00492DAB):
 	void clearWeaponSetFlag(WeaponSetType);	// 0x00290A10
@@ -341,6 +342,8 @@ public:
 	Bool hasWeaponTemplateSetFor(WeaponSetType flag) const;	// 0x0029091E: builds a one-bit WeaponSetFlags and returns findWeaponTemplateSet(mask) != 0
 	void setBusyUntilFrame(Int frame);	// 0x002900E0: setStatus(0x4A, true), stores the frame at +0x42C
 	void setNoCollisionsUntilFrame(Int frame);
+	void rva002903C3();
+	void rva002903EF();
 	void setArmorSetFlag(ArmorSetType);			// 0x0028B78A: forwards to the body (slot 12)
 	void makeDirty();							// 0x0028BB44: the shroud data at +0x4C4
 	// Map placeholder names; bodies in Object.cpp say what they touch.
@@ -459,6 +462,8 @@ public:
 	void setWeaponBonusCondition(WeaponBonusConditionType condition);
 	void clearWeaponBonusCondition(WeaponBonusConditionType condition);
     bool rva00298893();
+    Bool canCrushOrSquishNoAlly(Object *otherObj, Int testType);
+    Bool rva002E6B89();
     // 0x001E42F2 and 0x001E431E pass the complete 19-word mask to 0x0028CFB2.
     void clearModelConditionFlags(const ModelConditionFlags &flags);
     void setModelConditionFlags(const ModelConditionFlags &flags);
@@ -789,8 +794,8 @@ public:
 	AsciiString m_upgradeCommandSetOverride;	// 0x420 CommandSetUpgrade clears this override on removal when it matches the upgrade's command set.
 	AsciiString m_secondaryCommandSetOverride;	// 0x424. The command-set lookup checks this after the primary override and before the upgrade override.
 	UnsignedInt m_occlusionDelayFrame;				// 0x428 Zero Hour's: GarrisonContain/TunnelContain store the template's occlusion delay plus the frame
-	int m_42c;										// 0x42C
-	int m_430;										// 0x430
+	UnsignedInt m_42c;								// 0x42C
+	UnsignedInt m_430;								// 0x430
 	Bool m_isSelectable;							// 0x434 (setSelectable 0x0028B76D)
 	Bool m_modulesReady;							// 0x435 Zero Hour's areModulesReady (Player::becomingTeamMember 0x002AD4EC tests it)
 	Bool m_436;										// 0x436

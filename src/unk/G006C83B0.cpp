@@ -1,3 +1,4 @@
+// cl: /O2
 // Generated from the ledger; map snapshot c591f7146f88c8a8248ebb8ae22f0c978c22aed463db64e05ef57ff0dfae99cc
 // object=G006C83B0 name-evidence=invented
 // Extents and edges are hypotheses; byte verification alone does not establish original TU boundaries.
@@ -17,4 +18,9 @@ bool ProfileFuncLevel::Thread::EnumProfile(unsigned int index, Id &id) const
 }
 
 // FUNCTION: BFME2 0x006C87A0 size=13 name=?GetCaller@Id@ProfileFuncLevel@@QBE?AVIdList@2@I@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit
+ProfileFuncLevel::IdList ProfileFuncLevel::Id::GetCaller(unsigned int) const
+{
+	return IdList();
+}
+
 // FUNCTION: BFME2 0x006C9630 size=12 name=?store@Rva006C9630DwordSlot@@QAEII@Z evidence=?:placeholder tier=B hypothesis:mm1-gap-unit

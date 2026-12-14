@@ -12,6 +12,7 @@ class ScriptAction;
 class Xfer;
 class ContainModuleInterface;
 class HordeContainInterface;
+class Team;
 
 // The destination container and the source horde interface of a scripted transfer.
 struct ContainTransfer
@@ -87,6 +88,7 @@ public:
   void doFreezeTime();
   void doUnfreezeTime();
 protected:
+  void doTeamMoveToSkirmishApproachPath(const AsciiString &teamName, const AsciiString &waypointPathLabel);
   void doNamedCustomColor(Parameter *unit, int color);
   void doTeamExitAll(const AsciiString &team);
   void doUnitForceEmotion(Parameter *unit, int index, float value);
@@ -106,6 +108,7 @@ protected:
   void doResumeSupplyTruckingForIdleUnits(const AsciiString &name);
   void doSetUnitReferenceToHomeBaseOfPlayer(const AsciiString &playerName, const AsciiString &unitReference, bool flag);
   void doSetCounterToPlayerOwnershipOfUnitsWithModelCondition(const AsciiString &playerName, const AsciiString &kindName, const AsciiString &counterName);
+  void rva003C606C(Parameter *playerParameter, Bool allowBuilding);	// clears the player's forbidden list; when not allowed, forbids every structure of its side
   void doUnitStandGround(Parameter *unit, Parameter *standGround);	// (IAE; the unit, and for a horde each member)
   void doTeamStandGround(Parameter *team, Parameter *standGround);
 public:
@@ -123,6 +126,7 @@ public:
   void doEnableScoring(Bool);	// 0x003BB700
   void doSetClientViewLimitFlag0(Bool);	// 0x003BCFD4
   void doSetClientViewLimitFlag1(Bool);	// 0x003BD01F
+  void rva003BD2A6(Bool on);
 public:
   void doEnableAudioEvent(const AsciiString &);	// 0x003BC4D1
   void doDisableAudioEvent(const AsciiString &);	// 0x003BC4E8
@@ -142,6 +146,7 @@ public:
 protected:
 public:
   void doTeamGuardObject(const AsciiString &, Parameter *);	// 0x003BF7AC
+  void rva003C7914(const AsciiString &teamName, Parameter *unit);
 public:
   void doNamedHunt(Parameter *);	// 0x003C8A95
   void doUnitExitBuilding(Parameter *);	// 0x003C90B1
@@ -492,4 +497,13 @@ protected:
   void doTeamPartialUseCommandButton(float percentage, const AsciiString &teamName, const AsciiString &commandAbility);
 public:
   void doSkirmishCommandButtonOnMostValuable(const AsciiString &teamName, const AsciiString &ability, float range, bool allTeamMembers);
+  void doTeamRepairNearestDamagedStructure(const AsciiString &teamName, Real range);
+  void doRecruitTeam(const AsciiString &teamName, Real recruitRadius, const AsciiString &nearTeamName);
+  void doSetTerrainLogicFlag(Bool value);
+  void doPlayerSetCommandPoints(Parameter *playerParm, Int total, Int max);
+  Team *getTeamForAction(const AsciiString &unused, const AsciiString &teamName);
+  void doChangeBurnRateAtWaypoint(const AsciiString &waypointName, Real radius, Int delta);
+  void doNamedUseCommandButtonAbility(Parameter *unit, const AsciiString &ability);
+  void doNamedUseCommandButtonAbilityOnNamed(Parameter *unit, const AsciiString &ability, const AsciiString &target);
+  void doNamedUseCommandButtonAbilityAtWaypoint(Parameter *unit, const AsciiString &ability, const AsciiString &waypoint);
 };

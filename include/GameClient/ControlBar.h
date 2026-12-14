@@ -191,6 +191,7 @@ public:
     void animateSpecialPowerShortcut(bool isOn);	// 0x0031AF54 (Zero Hour's name)
     int updateGenStarFlash();	// 0x0031AA86 (role name; always returns 0): flashes the General button's star while purchase points are unspent; ControlBar::update calls it first
     void rva0031AB77SetFlag();
+    int toggleDestroySelectedGroup();
     void rva0031AD14(int, int, int, int, int);
     void rva0031AD48(bool);
     void rva0031AD94();
@@ -201,7 +202,7 @@ public:
     void rva0031AEC9();
     CommandSet *newCommandSetOverride(CommandSet *);
     void rva0031B1BC(const Image *, const Image *, const Image *, const Image *, const Image *, const Image *, const Image *, const Image *);
-    void rva0031B210();
+    void updateSpecialPowerShortcut();	// 0x0031B210 (Zero Hour's name): shows, hides and refreshes the general shortcut buttons
     void onPlayerRankChanged(const Player *);	// 0x0031B5A3 (Zero Hour's name)
     void rva0031BAB1();
     void rva0031BAC3(Player *);
@@ -218,6 +219,7 @@ public:
     void rva0053E4B1();
     void rva0053E6E1();
     Object *rva0053E754(GameWindow *);
+    void rva0053B914();
 
     void markUIDirty() { m_uiDirty = true; }
     void setObserverLookAtPlayer(Player *player) { m_observerLookAtPlayer = player; }

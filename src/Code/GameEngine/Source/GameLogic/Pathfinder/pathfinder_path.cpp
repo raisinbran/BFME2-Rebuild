@@ -7,6 +7,15 @@
 // Extents and edges are hypotheses; byte verification alone does not establish original TU boundaries.
 // Edges: left=unknown-rows right=rests-on:name; proof_first=false
 // Hypothesis rules: hypothesis:K, hypothesis:Z
+// Portions derived from Command & Conquer Generals and Command & Conquer Generals Zero Hour, (c) Electronic Arts Inc., GPL-3.0-or-later; see LICENSE and NOTICE.
+#include <algorithm>
+#include "Common/Coord2D.h"
+#include "Common/Region2D.h"
+#include "Lib/trig.h"
+#include "WWMath/Vector3.h"
+#include "GameLogic/AI.h"
+#include "GameLogic/AIPathfind.h"
+#include "GameLogic/Bridge.h"
 #include "GameLogic/Path.h"
 #include "GameLogic/PathNode.h"
 #include "GameLogic/PathfindLayer.h"
@@ -17,6 +26,16 @@
 #include "GameLogic/TerrainLogic.h"
 #include "WWMath/FloatToLong.h"
 void FreePooledNode(void *node);	// 0x00265488: returns a path node to its pool
+
+static inline Real floorReal(Real value)
+{
+	return (float)floor((double)value);
+}
+
+static inline Real ceilReal(Real value)
+{
+	return (float)ceil((double)value);
+}
 
 // FUNCTION: BFME2 0x003638BA size=67 name=?rva003638BA@Rva003638BA@@QAE_NXZ evidence=?:placeholder tier=A
 Bool Path::hasPortalNode()
@@ -51,6 +70,58 @@ void Path::updateLastNode(const Coord3D *pos)
 }
 
 // FUNCTION: BFME2 0x00363930 size=328 name=?DoAdvanceAlongPath@Path@@QAE_NPBVCoord3D@@_N@Z evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=A
+Bool Path::DoAdvanceAlongPath(const Coord3D *pos, Bool useOptimized)
+{
+	if (!m_path)
+		return false;
+
+	PathNode *bestNode = NULL;
+	if (!m_unk0x10)
+		m_unk0x10 = m_path;
+
+	PathNode *node = m_unk0x10;
+	Real bestDistSqr = 10000000000.0f;
+	Real bestFraction = 0.0f;
+	PathNode *next = node->m_next;
+	while (next)
+	{
+		Real dx = (useOptimized ? next : node->m_nextOpti)->m_pos.x - node->m_pos.x;
+		Real dy = (useOptimized ? next : node->m_nextOpti)->m_pos.y - node->m_pos.y;
+		Real px = pos->x - node->m_pos.x;
+		Real py = pos->y - node->m_pos.y;
+		Real t = (py * dy + px * dx) / (dy * dy + dx * dx);
+		if (t < 0.0f)
+			t = 0.0f;
+		else if (t > 1.0f)
+			t = 1.0f;
+
+		Real diffX = t * dx + node->m_pos.x - pos->x;
+		Real diffY = t * dy + node->m_pos.y - pos->y;
+		Real distSqr = diffY * diffY + diffX * diffX;
+		if (distSqr < bestDistSqr)
+		{
+			bestDistSqr = distSqr;
+			bestNode = node;
+			bestFraction = t;
+		}
+		else if (bestDistSqr < 0.1f)
+		{
+			break;
+		}
+
+		node = useOptimized ? next : node->m_nextOpti;
+		next = node->m_next;
+	}
+
+	if (bestNode)
+	{
+		m_unk0x10 = bestNode;
+		m_unk0x14 = bestFraction;
+		TheAI->pathfinder()->SetDebugPathPosition(pos);
+		return true;
+	}
+	return false;
+}
 
 // FUNCTION: BFME2 0x00363A78 size=48 name=?rva00363A78@Rva00363A78@@QAEXXZ evidence=?:placeholder tier=A
 void Path::skipNonPortalNodes()
@@ -90,8 +161,39 @@ void Path::SetLastNodePortal(Int id)
 }
 
 // FUNCTION: BFME2 0x00363B4B size=124 name=?rva00363B4BAngle@@YAMPBURva00363B4BVector@@0@Z evidence=?:placeholder tier=A
+Real computeAngleBetween(const Vector3 *a, const Vector3 *b)
+{
+	Real dot = a->Z * b->Z + a->Y * b->Y + a->X * b->X;
+	if (dot > 1.0f)
+		dot = 1.0f;
+	if (dot < -1.0f)
+		dot = -1.0f;
+	if (dot >= 0.99f)
+		return 0.0f;
+	return ACos(dot);
+}
 
 // FUNCTION: BFME2 0x00363BC7 size=170 name=?rva00363BC7@Rva00363BC7@@QAEPAXPAVCoord2D@@PAM@Z evidence=?:placeholder tier=A
+PathNode *PathNode::getNextOptimized(Coord2D *dir, Real *length)
+{
+	if (!m_next)
+	{
+		dir->y = 0.0f;
+		dir->x = 0.0f;
+		*length = 0.01f;
+		return NULL;
+	}
+	dir->x = m_next->m_pos.x - m_pos.x;
+	dir->y = m_next->m_pos.y - m_pos.y;
+	Real len = dir->length();
+	*length = len;
+	if (len < 0.01f)
+		*length = 0.01f;
+	Real invLen = 1.0f / *length;
+	dir->x *= invLen;
+	dir->y *= invLen;
+	return m_next;
+}
 
 // FUNCTION: BFME2 0x00363C71 size=130 name=?Rva00363C71Approx@@YANPBVCoord3D@@0@Z evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=A
 double approxDistance2D(const Coord3D *a, const Coord3D *b)
@@ -162,8 +264,166 @@ Coord3D *Path::PeekPastClimbPortal(Coord3D *out)
 }
 
 // FUNCTION: BFME2 0x00363EC0 size=228 name=?computeFlightDistToGoal@Path@@QAEMPBVCoord3D@@AAU2@@Z evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=A
+Real Path::computeFlightDistToGoal(const Coord3D *pos, Coord3D &goalPos)
+{
+	if (m_path == NULL)
+	{
+		goalPos.zero();
+		return 0.0f;
+	}
+
+	const PathNode *curNode = m_path;
+	const PathNode *nextNode = curNode->m_next;
+	goalPos = *curNode->getPosition();
+	Real distance = 0.0f;
+	Bool useNext = true;
+	for (; nextNode != NULL; curNode = nextNode, nextNode = curNode->m_next)
+	{
+		if (useNext)
+			goalPos = *nextNode->getPosition();
+
+		Coord2D posToGoalVector;
+		posToGoalVector.x = nextNode->getPosition()->x - pos->x;
+		posToGoalVector.y = nextNode->getPosition()->y - pos->y;
+
+		Coord2D pathVector;
+		pathVector.x = nextNode->getPosition()->x - curNode->getPosition()->x;
+		pathVector.y = nextNode->getPosition()->y - curNode->getPosition()->y;
+
+		pathVector.normalize();
+
+		Real dotProduct = posToGoalVector.x * pathVector.x + posToGoalVector.y * pathVector.y;
+		if (dotProduct >= 0.0f)
+		{
+			distance += dotProduct;
+			useNext = false;
+		}
+	}
+	return distance;
+}
 
 // FUNCTION: BFME2 0x00363FA4 size=522 name=?optimizeGroundPath@Path@@QAEXH@Z evidence=N:ledger tier=A
+void Path::optimizeGroundPath(Int pathDiameter)
+{
+	PathNode *node;
+	PathNode *anchor = m_path;
+
+	while (anchor != m_pathTail)
+	{
+		Bool optimizedSegment = false;
+		PathfindLayerEnum layer = anchor->m_layer;
+		PathfindLayerEnum curLayer = anchor->m_layer;
+		Int count = 0;
+		PathNode *next;
+		for (node = anchor->m_nextOpti, next = node->m_nextOpti; next; node = (next ? next : next), next = node->m_nextOpti)
+		{
+			count++;
+			Int onGround = isGroundOrBridgeLayer(curLayer);
+			if (static_cast<unsigned char>(onGround))
+			{
+				if (node->m_layer != curLayer)
+				{
+					layer = node->m_layer;
+					curLayer = layer;
+					if (count > 3)
+						break;
+				}
+			}
+			else if (next->m_layer != curLayer)
+			{
+				if (count > 3)
+					break;
+			}
+			curLayer = node->m_layer;
+		}
+
+		for (; node != anchor; node = node->m_prev)
+		{
+			Bool isPassable = false;
+			if (TheAI->pathfinder()->IsGroundPathPassable(&anchor->m_pos, layer, &node->m_pos, pathDiameter))
+				isPassable = true;
+
+			if (!isPassable)
+			{
+				Int dx = (Int)(node->m_pos.x - anchor->m_pos.x);
+				Int dy = (Int)(node->m_pos.y - anchor->m_pos.y);
+				Bool mightBePassable = false;
+				PathNode *tmpNode;
+				if (dx == 0)
+				{
+					mightBePassable = true;
+					for (tmpNode = node->m_prev; tmpNode && tmpNode != anchor; tmpNode = tmpNode->m_prev)
+					{
+						dx = (Int)(tmpNode->m_nextOpti->m_pos.x - tmpNode->m_pos.x);
+						if (dx != 0)
+							mightBePassable = false;
+					}
+				}
+				if (dy == 0)
+				{
+					mightBePassable = true;
+					for (tmpNode = node->m_prev; tmpNode && tmpNode != anchor; tmpNode = tmpNode->m_prev)
+					{
+						dy = (Int)(tmpNode->m_nextOpti->m_pos.y - tmpNode->m_pos.y);
+						if (dy != 0)
+							mightBePassable = false;
+					}
+				}
+				if (dx == dy)
+				{
+					mightBePassable = true;
+					for (tmpNode = node->m_prev; tmpNode && tmpNode != anchor; tmpNode = tmpNode->m_prev)
+					{
+						dx = (Int)(tmpNode->m_nextOpti->m_pos.x - tmpNode->m_pos.x);
+						dy = (Int)(tmpNode->m_nextOpti->m_pos.y - tmpNode->m_pos.y);
+						if (dy != dx)
+							mightBePassable = false;
+					}
+				}
+				if (dx == -dy)
+				{
+					mightBePassable = true;
+					for (tmpNode = node->m_prev; tmpNode && tmpNode != anchor; tmpNode = tmpNode->m_prev)
+					{
+						dx = (Int)(tmpNode->m_nextOpti->m_pos.x - tmpNode->m_pos.x);
+						dy = (Int)(tmpNode->m_nextOpti->m_pos.y - tmpNode->m_pos.y);
+						if (dy != -dx)
+							mightBePassable = false;
+					}
+				}
+				if (mightBePassable)
+					isPassable = true;
+			}
+			if (isPassable)
+			{
+				anchor->m_next = node;
+				anchor = node;
+				optimizedSegment = true;
+				break;
+			}
+		}
+
+		if (optimizedSegment == false)
+		{
+			anchor->m_next = anchor->m_nextOpti;
+			anchor = anchor->m_nextOpti;
+		}
+	}
+
+	for (anchor = m_path; anchor != NULL; anchor = anchor->m_next)
+	{
+		node = anchor->m_next;
+		if (node && node->m_next)
+		{
+			Real dx = node->m_pos.x - anchor->m_pos.x;
+			Real dy = node->m_pos.y - anchor->m_pos.y;
+			if (dx * dx + dy * dy < 390.0f)
+				anchor->m_next = node->m_next;
+		}
+	}
+
+	m_isOptimized = true;
+}
 
 // FUNCTION: BFME2 0x003641AE size=68 name=?rva003641AE@Path@@QAEHMM@Z evidence=?:placeholder tier=A
 Int Path::computeSegmentCount(Real a, Real b)
@@ -179,6 +439,17 @@ Int Path::computeSegmentCount(Real a, Real b)
 }
 
 // FUNCTION: BFME2 0x003641F2 size=124 name=?rva003641F2@Path@@QBE?AVCoord3D@@XZ evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=A
+Coord3D Path::rva003641F2() const
+{
+	PathNode *node = m_unk0x10;
+	while (node)
+	{
+		if (node->m_id == 0x7FFFFFFF || TheTerrainLogic->getWaypointByID(node->m_id))
+			break;
+		node = node->m_prev;
+	}
+	return node ? node->m_pos : m_path ? m_path->m_pos : Coord3D(0.0f, 0.0f, 0.0f);
+}
 
 // FUNCTION: BFME2 0x0036426E size=45 name=?rva0036426E@Rva0036426E@@QAEXPAUFreeNode@@@Z evidence=?:placeholder tier=A
 
@@ -191,6 +462,24 @@ Int Path::computeSegmentCount(Real a, Real b)
 // FUNCTION: BFME2 0x00364551 size=1120 name=?rva00364551@Path@@QAEXPAVObject@@H_NPBM@Z evidence=?:placeholder tier=B hypothesis:K
 
 // FUNCTION: BFME2 0x003649B1 size=134 name=?rva003649B1@Path@@QAEXPBVPathNode@@@Z evidence=?:placeholder tier=B hypothesis:K
+void Path::appendNodeCopy(const PathNode *node)
+{
+	if (m_isOptimized && m_pathTail && node->m_pos.x == m_pathTail->m_pos.x && node->m_pos.y == m_pathTail->m_pos.y)
+		return;
+	PathNode *copy = new PathNode(&node->m_pos, node->m_layer);
+	copy->m_id = node->m_id;
+	PathNode *tail = m_pathTail;
+	if (tail)
+	{
+		tail->m_nextOpti = copy;
+		copy->m_prev = tail;
+	}
+	if (m_isOptimized && m_pathTail)
+		m_pathTail->m_next = copy;
+	m_pathTail = copy;
+	if (!m_path)
+		m_path = copy;
+}
 
 // FUNCTION: BFME2 0x00364A37 size=41 name=?rva00364A37@Rva00364A37@@QAEXXZ evidence=?:placeholder tier=B hypothesis:K
 
@@ -261,7 +550,9 @@ void PathfindCell::setZone(Short zone)
 }
 
 // FUNCTION: BFME2 0x00366500 size=45 name=?rva00366500@Rva00366500@@QAE_NH@Z evidence=?:placeholder tier=B hypothesis:Z
-Bool PathfindCell::setLayer(Int layer)
+// Zero Hour keeps the layer setters inline in the header; /O1 leaves them
+// out of line, so callers do not know they keep this in ecx.
+inline Bool PathfindCell::setLayer(Int layer)
 {
 	if (m_layer == layer)
 		return false;
@@ -270,7 +561,7 @@ Bool PathfindCell::setLayer(Int layer)
 }
 
 // FUNCTION: BFME2 0x0036652D size=45 name=?rva0036652D@Rva00366500@@QAE_NH@Z evidence=?:placeholder tier=B hypothesis:Z
-Bool PathfindCell::setConnectLayer(Int layer)
+inline Bool PathfindCell::setConnectLayer(Int layer)
 {
 	if (m_connectLayer == layer)
 		return false;
@@ -298,8 +589,8 @@ Bool PathfindLayer::init(PolygonTrigger *area, Int unk0x28)
 	if (m_unk0x34 != 0 || m_areas != NULL)
 		return false;
 	m_areas = area;
-	m_unk0x2C = -1;
 	m_unk0x3C = area->m_polygon.m_elevation;
+	m_unk0x2C = -1;
 	m_unk0x28 = unk0x28;
 	m_unk0x30 = false;
 	return true;
@@ -308,7 +599,7 @@ Bool PathfindLayer::init(PolygonTrigger *area, Int unk0x28)
 // FUNCTION: BFME2 0x003665BB size=16 name=?AddArea@PathfindLayer@@QAEXPAX@Z evidence=N:ledger tier=B hypothesis:Z
 void PathfindLayer::AddArea(void *area)
 {
-	PolygonTrigger *trigger = (PolygonTrigger *)area;
+	PolygonTrigger *trigger = static_cast<PolygonTrigger *>(area);
 	trigger->m_nextLayerArea = m_areas;
 	m_areas = trigger;
 }
@@ -426,6 +717,76 @@ void PathfindLayer::releaseCells()
 }
 
 // FUNCTION: BFME2 0x0036683D size=678 name=?allocateCells@PathfindLayer@@QAEXPBUIRegion2D@@@Z evidence=N:ledger tier=B hypothesis:Z
+void PathfindLayer::allocateCells(const IRegion2D *extent)
+{
+	if (m_blockOfMapCells != NULL)
+		return;
+
+	Region2D bridgeBounds;
+	if (m_unk0x34 != 0)
+	{
+		const Bridge *bridge = (const Bridge *)m_unk0x34;
+		bridgeBounds = bridge->getBounds();
+	}
+	else if (m_areas != NULL)
+	{
+		IRegion2D bounds;
+		m_areas->getBounds(&bounds);
+		bridgeBounds.lo.x = (Real)bounds.lo.x;
+		bridgeBounds.hi.x = (Real)bounds.hi.x;
+		bridgeBounds.lo.y = (Real)bounds.lo.y;
+		bridgeBounds.hi.y = (Real)bounds.hi.y;
+		for (PolygonTrigger *area = m_areas->m_nextLayerArea; area != NULL; area = area->m_nextLayerArea)
+		{
+			area->getBounds(&bounds);
+			bridgeBounds.lo.x = _STL::min((Real)bounds.lo.x, bridgeBounds.lo.x);
+			bridgeBounds.hi.x = _STL::max((Real)bounds.hi.x, bridgeBounds.hi.x);
+			bridgeBounds.lo.y = _STL::min((Real)bounds.lo.y, bridgeBounds.lo.y);
+			bridgeBounds.hi.y = _STL::max((Real)bounds.hi.y, bridgeBounds.hi.y);
+		}
+	}
+	else
+	{
+		return;
+	}
+
+	m_xOrigin = Float_To_Long(floorReal((bridgeBounds.lo.x - 10.0f / 100.0f) / 10.0f));
+	m_yOrigin = Float_To_Long(floorReal((bridgeBounds.lo.y - 10.0f / 100.0f) / 10.0f));
+	m_width = 0;
+	m_height = 0;
+	Int maxX = Float_To_Long(ceilReal((bridgeBounds.hi.x + 10.0f / 100.0f) / 10.0f));
+	Int maxY = Float_To_Long(ceilReal((bridgeBounds.hi.y + 10.0f / 100.0f) / 10.0f));
+
+	m_xOrigin--;
+	m_yOrigin--;
+	maxX++;
+	maxY++;
+
+	if (m_xOrigin < extent->lo.x)
+		m_xOrigin = extent->lo.x;
+	if (m_yOrigin < extent->lo.y)
+		m_yOrigin = extent->lo.y;
+	if (maxX > extent->hi.x)
+		maxX = extent->hi.x;
+	if (maxY > extent->hi.y)
+		maxY = extent->hi.y;
+	if (maxX <= m_xOrigin)
+		return;
+	if (maxY <= m_yOrigin)
+		return;
+
+	m_width = maxX - m_xOrigin;
+	m_height = maxY - m_yOrigin;
+
+	m_blockOfMapCells = new PathfindCell[m_width * m_height];
+	m_layerCells = new PathfindCell *[m_width];
+	for (Int i = 0; i < m_width; i++)
+	{
+		m_layerCells[i] = &m_blockOfMapCells[i * m_height];
+		for (Int j = 0; j < m_height; j++)
+			m_layerCells[i][j].m_unk0x08 = (UnsignedShort)m_unk0x2C;
+	}
+}
 
 // FUNCTION: BFME2 0x00366AE3 size=77 name=?AddWallConnectCell@PathfindLayer@@QAEXPBUICoord2D@@@Z evidence=N:ledger tier=B hypothesis:Z
 
@@ -442,6 +803,54 @@ Bool PathfindLayer::isPointInAreas(const Coord3D *pos)
 }
 
 // FUNCTION: BFME2 0x00366B77 size=371 name=?ClassifyWallCells@PathfindLayer@@QAEXXZ evidence=N:ledger tier=B hypothesis:Z
+void PathfindLayer::ClassifyWallCells()
+{
+	m_unk0x18.x = -1;
+	m_unk0x18.y = -1;
+	m_unk0x20.x = -1;
+	m_unk0x20.y = -1;
+	for (Int i = 0; i < m_width; i++)
+	{
+		for (Int j = 0; j < m_height; j++)
+		{
+			PathfindCell *cell = &m_layerCells[i][j];
+			cell->setConnectLayer(LAYER_INVALID);
+			cell->setLayer(m_unk0x28);
+
+			// A cell is on the wall when its corners lie inside the layer's areas.
+			Coord3D topLeftCorner;
+			Coord3D bottomRightCorner;
+			topLeftCorner.y = (Real)(j + m_yOrigin) * 10.0f;
+			bottomRightCorner.y = topLeftCorner.y + 10.0f;
+			topLeftCorner.x = (Real)(i + m_xOrigin) * 10.0f;
+			bottomRightCorner.x = topLeftCorner.x + 10.0f;
+
+			Int wallCount = 0;
+			Coord3D pt;
+			if (isPointInAreas(&topLeftCorner))
+				wallCount++;
+			pt = topLeftCorner;
+			pt.y = bottomRightCorner.y;
+			if (isPointInAreas(&pt))
+				wallCount++;
+			if (isPointInAreas(&bottomRightCorner))
+				wallCount++;
+			pt = topLeftCorner;
+			pt.x = bottomRightCorner.x;
+			if (isPointInAreas(&pt))
+				wallCount++;
+
+			cell->rva0052DED3();
+			cell->setLayer(m_unk0x28);
+			cell->m_unk0x08 = (UnsignedShort)m_unk0x2C;
+			cell->SetType_Dirty(PathfindCell::CELL_BRIDGE_IMPASSABLE);
+			if (wallCount > 0)
+				cell->SetType_Dirty(PathfindCell::CELL_CLEAR);
+			else if (wallCount != 0)
+				cell->SetType_Dirty(PathfindCell::CELL_IMPASSABLE);
+		}
+	}
+}
 
 // FUNCTION: BFME2 0x00366CEA size=258 name=?ConnectsZones@PathfindLayer@@QAE_NPAVPathfindZoneManager@@ABVLocomotorSet@@HH@Z evidence=N:ledger tier=B hypothesis:Z
 

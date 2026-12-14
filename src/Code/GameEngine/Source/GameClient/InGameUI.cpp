@@ -1,3 +1,4 @@
+// Portions derived from Command & Conquer Generals and Command & Conquer Generals Zero Hour, (c) Electronic Arts Inc., GPL-3.0-or-later; see LICENSE and NOTICE.
 // cl: /O1 /D_BFME_RETAIL_TREE_INSERT_LAYOUT /D_STLP_USE_MALLOC /D_STLP_USE_STATIC_LIB /D_STLP_BFME_COPY_TRIVIAL_EXTERN /D_STLP_NO_EXCEPTIONS /EHs /EHc-
 // stlport46
 // bfmealloc_alloconly
@@ -55,6 +56,7 @@ extern LivingWorldLogic *TheLivingWorldLogic;
 #include "GameClient/SelectionXlat.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "WWMath/FloatToLong.h"
+#include "Lib/trig.h"
 
 // The in-game UI singleton (retail VA 0x00DFEDF0).
 InGameUI *TheInGameUI = NULL;
@@ -672,6 +674,26 @@ void InGameUI::freeMessageResource(int index)
 }
 
 // FUNCTION: BFME2 0x0029B3C1 size=155 name=?rva0029B3C1@InGameUI@@QBEMPBVObject@@@Z evidence=?:placeholder tier=A
+float InGameUI::rva0029B3C1(const Object *obj) const
+{
+	// The angle the object's firing arc should face: towards the pending firing arc target when one
+	// is set and at least one unit away in the ground plane, otherwise the arc's saved orientation.
+	if (!m_firingArcTargetValid) {
+		return obj->m_firingArcOrientation;
+	} else {
+		Coord3D dir = m_firingArcTarget;
+		dir.sub(obj->getPosition());
+		if (dir.y * dir.y + dir.x * dir.x < 1.0f) {
+			return obj->m_firingArcOrientation;
+		} else {
+			dir.Normalize2D();
+			if (dir.y < 0.0f)
+				return -ACos(dir.x);
+			else
+				return ACos(dir.x);
+		}
+	}
+}
 
 // FUNCTION: BFME2 0x0029B45C size=104 name=?getPlacementPoints@InGameUI@@UAEXPAUICoord2D@@0@Z evidence=N:ledger tier=A
 void InGameUI::getPlacementPoints(ICoord2D *start, ICoord2D *end)
@@ -842,6 +864,60 @@ void InGameUI::deselectAllDrawables()
 }
 
 // FUNCTION: BFME2 0x0029BE05 size=657 name=?rva0029BE05@InGameUI@@UAEX_NPAVPlayer@@@Z evidence=?:placeholder tier=A
+void InGameUI::selectAllUnitsAcrossMap(bool selectInLogic, Player *player)
+{
+	if (!selectInLogic)
+	{
+		TheInGameUI->deselectAllDrawables();
+		TheMessageStream->appendMessage(GameMessage::MSG_CREATE_SELECT_ALL_GROUP);
+	}
+
+	Drawable *draw = TheGameClient->firstDrawable();
+	bool createNewSelection = true;
+	while (draw)
+	{
+		Object *object = draw->getObject();
+		if (object
+			&& object->isMobile()
+			&& object->getControllingPlayer() == player
+			&& !object->getContainedBy()
+			&& !object->isKindOf(KINDOF_IGNORES_SELECT_ALL)
+			&& (object->isKindOf(KINDOF_CAN_ATTACK) || (!object->isKindOf(KINDOF_DOZER) && !object->isKindOf(KINDOF_HARVESTER)))
+			&& !object->isEffectivelyDead()
+			&& !object->testStatus(OBJECT_STATUS_UNSELECTABLE)
+			&& object->isMassSelectable())
+		{
+			// enforce the optional unit cap
+			if (TheInGameUI->getMaxSelectCount() > 0 && TheInGameUI->getSelectCount() >= TheInGameUI->getMaxSelectCount())
+			{
+				if (!selectInLogic && !TheInGameUI->getDisplayedMaxWarning())
+				{
+					TheInGameUI->setDisplayedMaxWarning(true);
+					UnicodeString msg;
+					msg.format(TheGameText->fetch("GUI:MaxSelectionSize").str(), TheInGameUI->getMaxSelectCount());
+					TheInGameUI->multiplayerMessage(msg);
+				}
+			}
+			else if (!selectInLogic)
+			{
+				TheInGameUI->selectDrawable(draw);
+				TheInGameUI->setDisplayedMaxWarning(false);
+			}
+			else
+			{
+				TheGameLogic->selectObject(object, createNewSelection, player->getPlayerMask(), false);
+				createNewSelection = false;
+			}
+		}
+		draw = draw->getNextDrawable();
+	}
+
+	if (TheInGameUI->getSelectCount() && !selectInLogic)
+	{
+		UnicodeString message = TheGameText->fetch("GUI:SelectedAcrossMap");
+		TheInGameUI->multiplayerMessage(message);
+	}
+}
 
 // FUNCTION: BFME2 0x0029C096 size=19 name=?rva0029C096@Rva0029C096@@QAEHXZ evidence=?:placeholder tier=A
 Drawable *InGameUI::getFirstSelectedDrawable()

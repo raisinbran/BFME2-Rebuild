@@ -8,12 +8,14 @@
 // Hypothesis rules: none; hard membership, hypothetical extent
 #include <math.h>
 #include "GameLogic/TerrainLogic.h"
+#include "GameLogic/W3DTerrainLogic.h"
 #include "GameLogic/Waypoint.h"
 #include "Common/DataChunk.h"
 #include "Common/MapObject.h"
 #include "Common/Coord3D.h"
 #include "GameLogic/Bridge.h"
 #include "GameLogic/Map/PolygonTrigger.h"
+#include "GameLogic/Map/WaterArea.h"
 #include "WWMath/Vector2.h"
 #include "WWMath/Vector3.h"
 #include "WWMath/Matrix3D.h"
@@ -39,6 +41,7 @@
 #include "Common/IRegion2D.h"
 #include "Common/Xfer.h"
 #include "GameClient/TerrainRoadCollection.h"
+#include "GameLogic/FireLogicSystem.h"
 
 // The pathfinder's cell size.
 static const Real PATHFIND_CELL_SIZE_F = 10.0f;
@@ -48,6 +51,8 @@ static const Real LAYER_Z_CLOSE_ENOUGH_F = 10.0f;
 static const Real HUGE_DAMAGE_AMOUNT = 999999.0f;
 #define PI 3.14159265359f	// a literal, so the shared constant is read
 enum { TRI_RAYCAST_FLAG_HIT_EDGE = 0x01 };	// Zero Hour's tri.h: the test point lies on an edge of the triangle
+
+extern FireLogicSystem *TheFireLogicSystem;
 
 // The singleton (retail VA 0x00DFEC50).
 TerrainLogic *TheTerrainLogic = NULL;
@@ -339,10 +344,89 @@ void TerrainLogic::deleteBridges()
 }
 
 // FUNCTION: BFME2 0x0027D5E0 size=255 name=?Rva0027D5E0@W3DTerrainLogic@@UAEXPAMPBM@Z evidence=?:placeholder tier=A
+Coord3D TerrainLogic::findClosestEdgePoint(const Coord3D *closestTo) const
+{
+	Region3D mapExtent;
+	activeBoundaryExtent(&mapExtent);
+
+	Real distances[4];
+	distances[0] = fabs(closestTo->y - mapExtent.lo.y);	// top
+	distances[1] = fabs(closestTo->x - mapExtent.hi.x);	// right
+	distances[2] = fabs(closestTo->y - mapExtent.hi.y);	// bottom
+	distances[3] = fabs(closestTo->x - mapExtent.lo.x);	// left
+	Real bestDistance = distances[0];
+	Int bestDistanceIndex = 0;
+	for (Int index = 1; index < 4; index++)
+	{
+		if (distances[index] < bestDistance)
+		{
+			bestDistance = distances[index];
+			bestDistanceIndex = index;
+		}
+	}
+
+	Coord3D retVal = *closestTo;
+	if (bestDistanceIndex == 0)
+		retVal.y = mapExtent.lo.y;
+	else if (bestDistanceIndex == 1)
+		retVal.x = mapExtent.hi.x;
+	else if (bestDistanceIndex == 2)
+		retVal.y = mapExtent.hi.y;
+	else
+		retVal.x = mapExtent.lo.x;
+
+	retVal.z = getGroundHeight(retVal.x, retVal.y);
+
+	return retVal;
+}
 
 // FUNCTION: BFME2 0x0027D6DF size=158 name=?Rva0027D6DF@W3DTerrainLogic@@UAEXPAMPBM@Z evidence=?:placeholder tier=A
+Coord3D TerrainLogic::findFarthestEdgePoint(const Coord3D *farthestFrom) const
+{
+	Region3D mapExtent;
+	activeBoundaryExtent(&mapExtent);
+
+	Coord3D retVal = *farthestFrom;
+
+	if (farthestFrom->x < mapExtent.width() / 2)
+		retVal.x = mapExtent.hi.x;
+	else
+		retVal.x = mapExtent.lo.x;
+
+	if (farthestFrom->y < mapExtent.height() / 2)
+		retVal.y = mapExtent.hi.y;
+	else
+		retVal.y = mapExtent.lo.y;
+
+	retVal.z = getGroundHeight(retVal.x, retVal.y);
+
+	return retVal;
+}
 
 // FUNCTION: BFME2 0x0027D77D size=152 name=?Rva0027D77D@W3DTerrainLogic@@UAE_NMMPAM0PA_N@Z evidence=?:placeholder tier=A
+Bool TerrainLogic::isUnderwater(Real x, Real y, Real *waterZ, Real *terrainZ, Bool *isRiver)
+{
+	// get the water handle at this location
+	Real terrainHeight = getGroundHeight(x, y);
+	const WaterHandle *waterHandle = getWaterHandle(x, y, terrainHeight);
+
+	// if no water here, no height, no nuttin
+	if (waterHandle == NULL)
+		return FALSE;
+
+	Real wZ = getWaterHeight(waterHandle);
+
+	// fill out the optional answers
+	if (waterZ)
+		*waterZ = wZ;
+	if (terrainZ)
+		*terrainZ = terrainHeight;
+	if (isRiver)
+		*isRiver = waterHandle->isRiver();
+
+	// see if the terrain height here is below the water
+	return terrainHeight < wZ;
+}
 
 // FUNCTION: BFME2 0x0027D815 size=70 name=?Rva0027D815@W3DTerrainLogic@@UAEMMM@Z evidence=?:placeholder tier=A
 Real TerrainLogic::getWaterDepth(Real x, Real y)
@@ -393,8 +477,66 @@ void TerrainLogic::changeWaterHeightOverTime(const WaterHandle *water, Real fina
 // FUNCTION: BFME2 0x0027DA58 size=18 name=?Rva0027DA58@W3DTerrainLogic@@QAEXXZ evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x0027DA6A size=507 name=?rva0027DA6A@W3DTerrainLogic@@QAE_NPBMPAM@Z evidence=?:placeholder tier=A
+// The ambient lightmap's colour at a world point: the point is clamped to the map, scaled to
+// pixels and blended between the four nearest pixels. The pixels are stored blue first, so the
+// three bytes go to color[2], color[1] and color[0], each scaled to 0..1.
+bool W3DTerrainLogic::rva0027DA6A(const float *pos, float *color)
+{
+	if (m_unk0x24 == NULL || m_unk0x18[1] < 1 || m_unk0x18[2] < 1)
+		return false;
+
+	Real border = rva00062E4F();
+	Real x = border + pos[0];
+	Real y = border + pos[1];
+	if (x < 0.0f)
+		x = 0.0f;
+	else if (m_unk0x18[1] * 10.0f < x)
+		x = m_unk0x18[1] * 10.0f;
+	if (y < 0.0f)
+		y = 0.0f;
+	else if (m_unk0x18[2] * 10.0f < y)
+		y = m_unk0x18[2] * 10.0f;
+
+	x *= (Real)m_unk0x28 / (m_unk0x18[1] * 10.0f);
+	y *= (Real)m_unk0x2C / (m_unk0x18[2] * 10.0f);
+	Int ix = Float_To_Long(floor(x));
+	Int iy = Float_To_Long(floor(y));
+	if (ix >= m_unk0x28 - 1)
+		ix = m_unk0x28 - 2;
+	if (iy >= m_unk0x2C - 1)
+		iy = m_unk0x2C - 2;
+	x -= ix;
+	y -= iy;
+	if (x > 1.0f)
+		x = 1.0f;
+	if (y > 1.0f)
+		y = 1.0f;
+
+	unsigned char *row0 = m_unk0x24 + ix * 3 + iy * 3 * m_unk0x28;
+	unsigned char *row1 = row0 + m_unk0x28 * 3;
+	for (Int i = 0; i < 3; ++i, ++row0, ++row1)
+	{
+		Real &dst = (i == 0) ? color[2] : ((i == 1) ? color[1] : color[0]);
+		dst = ((row0[0] * (1.0f - x) + row0[3] * x) * (1.0f - y) + (row1[0] * (1.0f - x) + row1[3] * x) * y) * (1.0f / 255.0f);
+	}
+	return true;
+}
+
 
 // FUNCTION: BFME2 0x0027DC65 size=141 name=?Rva0027DC65Check@@YA_NPAM@Z evidence=?:placeholder tier=A
+// Moves a position outside the map to the nearest point on its edge; true when the position is not underwater.
+Bool constrainToMapLand(Coord3D *pos)
+{
+	if (TheTerrainLogic)
+	{
+		Region3D extent;
+		TheTerrainLogic->activeBoundaryExtent(&extent);
+		if (!extent.isInRegionNoZ(pos))
+			*pos = TheTerrainLogic->findClosestEdgePoint(pos);
+		return !TheTerrainLogic->isUnderwater(pos->x, pos->y, NULL, NULL, NULL);
+	}
+	return false;
+}
 
 // FUNCTION: BFME2 0x0027DCF2 size=683 name=?rva0027DCF2@Rva0027DCF2@@QAEXPAVCoord3D@@MPAVRva0027D244@@_NH@Z evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=A
 
@@ -1117,6 +1259,24 @@ Bool TerrainLogic::parseWaypointDataChunk(DataChunkInput &file, DataChunkInfo *i
 }
 
 // FUNCTION: BFME2 0x002811DD size=127 name=?Rva002811DD@W3DTerrainLogic@@UAE?AW4PathfindLayerEnum@@MABVCoord3D@@_NAAVMatrix3D@@@Z evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=A
+PathfindLayerEnum TerrainLogic::alignOnTerrain(Real angle, const Coord3D &pos, Bool stickToGround, Matrix3D &mtx)
+{
+	Coord3D terrainNormal;
+	PathfindLayerEnum layer = getLayerForDestination(NULL, &pos);
+
+	// get the normal of the terrain at our position
+	Real terrainAtPos = getLayerHeight(pos.x, pos.y, layer, &terrainNormal, true);
+	if (layer > LAYER_GROUND)
+	{
+		// bridges sit a little higher than their layer height
+		terrainAtPos += 2.5f;
+	}
+	alignToTerrain(angle, pos, terrainNormal, mtx);
+	if (stickToGround)
+		mtx.Set_Z_Translation(terrainAtPos);
+
+	return layer;
+}
 
 // FUNCTION: BFME2 0x0028125C size=99 name=?addLandmarkBridgeToLogic@TerrainLogic@@UAEXPAVObject@@@Z evidence=N:ledger tier=A
 void TerrainLogic::addLandmarkBridgeToLogic(Object *bridgeObj)
@@ -1612,6 +1772,31 @@ Waypoint *TerrainLogic::getWaypointByID(UnsignedInt id)
 // FUNCTION: BFME2 0x00283CB3 size=52 name=?rva00283CB3@Rva00283CB3@@QAEXPAVRva0027D098@@@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x00283CE7 size=137 name=?rva00283CE7@TerrainLogic@@QAEXI@Z evidence=?:placeholder tier=A
+void TerrainLogic::rva00283CE7(UnsignedInt id)
+{
+	m_unk0x1910 = TheGameLogic->getFrame();
+	std::vector<Rva0027D098 *>::iterator it;
+	for (it = m_unk0x578.begin(); it != m_unk0x578.end(); ++it)
+	{
+		if ((*it)->m_id == id)
+		{
+			if (TheFireLogicSystem)
+				TheFireLogicSystem->rva0028641F(id, &(*it)->m_pos);
+			(*it)->rva0027D098();
+			break;
+		}
+	}
+	TheTerrainVisual->rva00091EDD(id);
+	std::vector<Rva0027D098 *>::iterator end = m_unk0x578.end();
+	for (it = m_unk0x578.begin(); it != end; ++it)
+	{
+		if ((*it)->m_id == id)
+		{
+			m_unk0x584->rva00283CB3(*it);
+			break;
+		}
+	}
+}
 
 // FUNCTION: BFME2 0x00283D70 size=295 name=?rva00283D70@TerrainLogic@@QAEPAVObject@@PBVCoord3D@@@Z evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=A
 

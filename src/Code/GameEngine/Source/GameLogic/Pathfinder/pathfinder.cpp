@@ -28,6 +28,8 @@
 #include "Common/GlobalData.h"
 #include "Common/CRCDebug.h"
 #include "GameLogic/DockingDesyncLog.h"
+#include "GameLogic/AI.h"
+#include "GameLogic/Waypoint.h"
 
 extern Bool ClipLine2D(ICoord2D *p1, ICoord2D *p2, ICoord2D *c1, ICoord2D *c2, IRegion2D *clipRegion);
 
@@ -1065,6 +1067,59 @@ Bool Pathfinder::rva002E9EA7(Object *obj, Int cellX, Int cellY, PathfindLayerEnu
 // FUNCTION: BFME2 0x002EA658 size=1001 name=?rva002EA658@Pathfinder@@QAE_NPAVObject@@AAUTCheckMovementInfo@@PBUICoord2D@@@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x002EAA41 size=302 name=?rva002EAA41@Rva002EC3CEProbes@@QAE_NHHHHH_N@Z evidence=?:placeholder tier=A
+// Whether the object's footprint fits on the cell: every cell exists and is neither impassable bridge nor
+// obstacle (nor flagged with bit 18 for an object that avoids those cells), holds no other heavy melee hitter's
+// goal when the object is one (and otherwise only the object's own goal), and no enemy stands in it.
+Bool Pathfinder::rva002EAA41(Object *obj, Int cellX, Int cellY, PathfindLayerEnum layer, Int iRadius, Bool centerInCell)
+{
+	Int numCellsAbove = iRadius;
+	if (centerInCell)
+		numCellsAbove++;
+	ObjectID objID = obj->getID();
+	for (Int i = cellX - iRadius; i < cellX + numCellsAbove; i++)
+	{
+		for (Int j = cellY - iRadius; j < cellY + numCellsAbove; j++)
+		{
+			PathfindCell *cell = getCell(layer, i, j);
+			if (cell == NULL)
+				return false;
+			if (cell->getType() == PathfindCell::CELL_BRIDGE_IMPASSABLE)
+				return false;
+			if (cell->getFlag18() && obj->rva0028AFBB())
+				return false;
+			if (cell->getType() == PathfindCell::CELL_OBSTACLE)
+				return false;
+			PathfindCellObjectLink *link;
+			if (obj->isKindOf(KINDOF_HEAVY_MELEE_HITTER))
+			{
+				if (cell->m_info)
+				{
+					for (link = cell->m_info->m_objectLists[0]; link; link = link->m_next)
+					{
+						Object *unit = link->m_object;
+						if (unit->getID() == objID)
+							continue;
+						if (unit->isKindOf(KINDOF_HEAVY_MELEE_HITTER))
+							return false;
+					}
+				}
+			}
+			else if (!cell->rva0052DB73(objID))
+			{
+				return false;
+			}
+			for (link = cell->m_info ? cell->m_info->m_objectLists[3] : NULL; link; link = link->m_next)
+			{
+				Object *unit = link->m_object;
+				if (unit == obj)
+					continue;
+				if (obj->getRelationship(unit) == ENEMIES)
+					return false;
+			}
+		}
+	}
+	return true;
+}
 
 // FUNCTION: BFME2 0x002EABF3 size=33 name=?hasRoom@PathfindRequestRing@@QBE_NXZ evidence=N:ledger tier=A
 
@@ -1251,6 +1306,65 @@ Bool Pathfinder::IsGroundLineOnly(const Coord3D *start, const Coord3D *end)
 // FUNCTION: BFME2 0x002ED236 size=221 name=?rva002ED236@Pathfinder@@QAE?AW4PathfindLayerEnum@@PAVObject@@URva002ED236Pos@@@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x002ED313 size=369 name=?rva002ED313@Pathfinder@@QAE_NPAVObject@@@Z evidence=?:placeholder tier=A
+// Whether the object's footprint at its own position is free: no cell is missing, an impassable bridge, an
+// obstacle or (for an object rva0028AFBB answers true for) flagged with bit 18, and a cell that holds units
+// holds no other heavy melee hitter standing and bound there when the object is one (otherwise
+// PathfindCell::rva0052DB11 decides).
+Bool Pathfinder::rva002ED313(Object *obj)
+{
+	ICoord2D cell = worldToCellInExtentForObject(obj, obj->getPosition());
+	if (cell.x < 0)
+		return false;
+	PathfindLayerEnum layer = TheTerrainLogic->getLayerForDestination(obj, obj->getPosition());
+	Int radiusLow, radiusHigh;
+	getRadiusLowAndHigh(obj, &radiusLow, &radiusHigh);
+	ObjectID objID = obj->getID();
+	for (Int i = cell.x - radiusLow; i < cell.x + radiusHigh; i++)
+	{
+		for (Int j = cell.y - radiusLow; j < cell.y + radiusHigh; j++)
+		{
+			PathfindCell *theCell = getCell(layer, i, j);
+			if (theCell == NULL)
+				return false;
+			if (theCell->getType() == PathfindCell::CELL_BRIDGE_IMPASSABLE)
+				return false;
+			if (theCell->getFlag18() && obj->rva0028AFBB())
+				return false;
+			if (theCell->getType() == PathfindCell::CELL_OBSTACLE)
+				return false;
+			if (theCell->hasObjectsInList3() || theCell->hasObjectsInList0())
+			{
+				PathfindCellInfo *info = theCell->m_info;
+				if (obj->isKindOf(KINDOF_HEAVY_MELEE_HITTER))
+				{
+					if (info)
+					{
+						for (PathfindCellObjectLink *link = info->m_objectLists[3]; link; link = link->m_next)
+						{
+							Object *unit = link->m_object;
+							if (unit->getID() == objID)
+								continue;
+							for (PathfindCellObjectLink *goal = info->m_objectLists[0]; goal; goal = goal->m_next)
+							{
+								if (goal->m_object == unit)
+								{
+									if (goal->m_object->isKindOf(KINDOF_HEAVY_MELEE_HITTER))
+										return false;
+									break;
+								}
+							}
+						}
+					}
+				}
+				else if (theCell->rva0052DB11(objID))
+				{
+					return false;
+				}
+			}
+		}
+	}
+	return true;
+}
 
 // FUNCTION: BFME2 0x002ED535 size=502 name=?rva002ED535@Pathfinder@@QAE_NPAVObject@@PAVCoord3D@@@Z evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=A
 
@@ -1280,6 +1394,25 @@ Bool Pathfinder::AdjustToNearestGroundCell(Coord3D *pos)
 }
 
 // FUNCTION: BFME2 0x002EDDA9 size=178 name=?AdjustToNearestValidCell@Pathfinder@@QAE_NPAVCoord3D@@@Z evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=A
+Bool Pathfinder::AdjustToNearestValidCell(Coord3D *pos)
+{
+	ICoord2D found;
+	{
+		ICoord2D cell = worldToCellInExtent(true, pos);
+		if (cell.x < 0)
+			return false;
+		found.x = 0;
+		found.y = 0;
+		NearestValidCellTest test;
+		test.m_pathfinder = this;
+		if (!iterateCircular1(&cell, TheWritableGlobalData->m_maxCellsAdjustToNearestValidCell, &found, &test))
+			return false;
+	}
+	pos->x = found.x * 10 + 1.0f;
+	pos->y = found.y * 10 + 1.0f;
+	pos->z = TheTerrainLogic->getLayerHeight(pos->x, pos->y, LAYER_GROUND, NULL, true);
+	return true;
+}
 
 // FUNCTION: BFME2 0x002EDE5B size=80 name=?Rva002EDE5B@@YAHPAXPAVCoord3D@@@Z evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=A
 
@@ -1290,8 +1423,74 @@ Bool Pathfinder::AdjustToNearestGroundCell(Coord3D *pos)
 // FUNCTION: BFME2 0x002EDF7C size=65 name=?Rva002EDF7C@Pathfinder@@QAEPAVPathfindCell@@PAUObjWithPos@@PAUICoord2D@@@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x002EDFBD size=60 name=?AdjustGroundPathPosition@Pathfinder@@QAEHPBVCoord3D@@PAU2@@Z evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=A
+// Walks the ground cells from pos toward newPos and, when the walk stops on a cell not clear for a
+// four-cell footprint, moves newPos to the centre of the last clear cell.
+Int Pathfinder::AdjustGroundPathPosition(const Coord3D *pos, Coord3D *newPos)
+{
+	GroundPathPositionStruct info(this, 4, *pos);
+	Int result = iterateCellsAlongLine(pos, newPos, LAYER_GROUND, &info);
+	if (result)
+		*newPos = info.m_pos;
+	return result;
+}
 
 // FUNCTION: BFME2 0x002EDFF9 size=462 name=?rva002EDFF9@Pathfinder@@QAE_NPAVObject@@PAVCoord3D@@@Z evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=A
+// Moves pos to the centre of its cell (on the layer the terrain gives the object there) and tells whether the
+// object's footprint fits: no cell is missing, impassable or (for an object rva0028AFBB answers true for) flagged
+// with bit 18, and every other unit standing in or bound for a cell is infantry the object may path through (a
+// horde member is ignored by an object outside hordes, and the object's own container is ignored).
+Bool Pathfinder::rva002EDFF9(Object *obj, Coord3D *pos)
+{
+	Int radiusLow, radiusHigh;
+	getRadiusLowAndHigh(obj, &radiusLow, &radiusHigh);
+	ICoord2D cell;
+	worldToCellForObject(&cell, obj, pos);
+	PathfindLayerEnum layer = TheTerrainLogic->getLayerForDestination(obj, pos);
+	*pos = cellToWorldForObject(obj, cell, layer);
+	ObjectID containerID = INVALID_ID;
+	if (obj->getContainedBy())
+		containerID = obj->getContainedBy()->getID();
+	for (Int i = cell.x - radiusLow; i < cell.x + radiusHigh; i++)
+	{
+		for (Int j = cell.y - radiusLow; j < cell.y + radiusHigh; j++)
+		{
+			PathfindCell *theCell = getCell(layer, i, j);
+			if (theCell == NULL)
+				return false;
+			if (theCell->getType() == PathfindCell::CELL_BRIDGE_IMPASSABLE)
+				return false;
+			if (theCell->getFlag18() && obj->rva0028AFBB())
+				return false;
+			UnsignedInt type = theCell->getType();
+			if (type == PathfindCell::CELL_OBSTACLE || type == PathfindCell::CELL_BRIDGE_IMPASSABLE || type == PathfindCell::CELL_IMPASSABLE)
+				return false;
+			PathfindCellObjectLink *link;
+			for (link = theCell->m_info ? theCell->m_info->m_objectLists[3] : NULL; link; link = link->m_next)
+			{
+				Object *unit = link->m_object;
+				if (unit == obj)
+					continue;
+				if (unit->getID() == containerID)
+					continue;
+				if (!obj->isKindOf(KINDOF_HORDE) && unit->isKindOf(KINDOF_HORDE))
+					continue;
+				if (!obj->isKindOf(KINDOF_PATH_THROUGH_INFANTRY) || !unit->isKindOf(KINDOF_INFANTRY))
+					return false;
+			}
+			for (link = theCell->m_info ? theCell->m_info->m_objectLists[0] : NULL; link; link = link->m_next)
+			{
+				Object *unit = link->m_object;
+				if (unit == obj)
+					continue;
+				if (unit->isKindOf(KINDOF_HORDE) && !obj->isKindOf(KINDOF_HORDE))
+					continue;
+				if (!unit->isKindOf(KINDOF_INFANTRY) || !obj->isKindOf(KINDOF_PATH_THROUGH_INFANTRY))
+					return false;
+			}
+		}
+	}
+	return true;
+}
 
 // FUNCTION: BFME2 0x002EE1C7 size=627 name=?PrependCells@Pathfinder@@QAEXPAVPath@@PBVCoord3D@@PAVPathfindCell@@_N@Z evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=A
 
@@ -1336,6 +1535,39 @@ template Int Pathfinder::iterateCellsAlongLine<GroundPathPassableStruct>(const C
 // FUNCTION: BFME2 0x002EF116 size=256 name=?iterateCellsAlongLine@Pathfinder@@AAEHPBUICoord2D@@0W4PathfindLayerEnum@@PAURva002ED15AInfo@@@Z evidence=N:ledger tier=A
 
 // FUNCTION: BFME2 0x002EF2A6 size=307 name=?AdjustLayer@Pathfinder@@QAEXPAVObject@@@Z evidence=N:ledger tier=A
+// When the cell under the object belongs to another layer, the object takes that layer if its height is well
+// above the object, and then the first bridge layer in use whose cell lies within reach of the object's height.
+void Pathfinder::AdjustLayer(Object *obj)
+{
+	Int oldLayer = obj->rva0028B511();
+	PathfindCell *cell = Rva002EDF44(obj);
+	Coord3D pos = *obj->getPosition();
+	if (cell && cell->getLayer() != oldLayer)
+	{
+		Real limit = pos.z + 10.0f;
+		Int cellLayer = cell->getLayer();
+		if (TheTerrainLogic->getLayerHeight(pos.x, pos.y, (PathfindLayerEnum)cellLayer, NULL, true) > limit)
+		{
+			Int newLayer = cell->getLayer();
+			obj->setLayer((PathfindLayerEnum)newLayer);
+		}
+		for (Int i = LAYER_GROUND + 1; i <= LAYER_LAST; i++)
+		{
+			if (m_layers[i].rva0036666B())
+			{
+				PathfindCell *layerCell = getCell((PathfindLayerEnum)i, &pos);
+				if (layerCell && layerCell->getLayer() == i && layerCell->getType() != PathfindCell::CELL_BRIDGE_IMPASSABLE)
+				{
+					if (fabs(TheTerrainLogic->getLayerHeight(pos.x, pos.y, (PathfindLayerEnum)i, NULL, true) - pos.z) < 10.0f)
+					{
+						obj->setLayer((PathfindLayerEnum)i);
+						break;
+					}
+				}
+			}
+		}
+	}
+}
 
 // FUNCTION: BFME2 0x002EF3D9 size=21 name=?rva002EF3D9@Rva002EF3D9Host@@QAEHPADH@Z evidence=?:placeholder tier=A
 Int Pathfinder::getOverlapUnits(Object *obj, Int *units)
@@ -1359,6 +1591,193 @@ Bool Pathfinder::IsGroundPathPassable(const Coord3D *start, PathfindLayerEnum la
 // FUNCTION: BFME2 0x002EF908 size=562 name=?BuildGroundPath@Pathfinder@@QAEPAVPath@@PBVCoord3D@@PAVPathfindCell@@_NH@Z evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=A
 
 // FUNCTION: BFME2 0x002EFB3A size=1423 name=?rva002EFB3A@Pathfinder@@QAEXXZ evidence=?:placeholder tier=A
+// Zero Hour's doDebugIcons: with DebugAI set to a cell or waypoint mode, shows the waypoints, or every ground cell's type
+// and state, as debug icons.
+void Pathfinder::rva002EFB3A()
+{
+	Int x, y;
+	PathfindCell *cell;
+	Int framesToShow = BfmeLogicFramesPerSecond * 3;
+	if (TheWritableGlobalData->m_debugAI != 3 && TheWritableGlobalData->m_debugAI != 2 &&
+		TheWritableGlobalData->m_debugAI != 7 && TheWritableGlobalData->m_debugAI != 5)
+		return;
+
+	RGBColor color;
+	color.red = color.green = color.blue = 0;
+	addIcon(NULL, 0, 0, color);	// clear
+	if (TheWritableGlobalData->m_debugAI == 7)
+	{
+		for (Waypoint *way = TheTerrainLogic->getFirstWaypoint(); way; way = way->m_next)
+		{
+			color.red = color.green = color.blue = 0;
+			if (way->get())
+				color.green = 1;
+			else if (way->m_unk0x44)
+				color.blue = 1;
+			else
+				color.red = 1;
+			addIcon(&way->m_location, 5.0f, BfmeLogicFramesPerSecond * 3, color);
+		}
+		return;
+	}
+
+	Coord3D topLeftCorner;
+	Bool showCells = TheWritableGlobalData->m_debugAI == 3 || TheWritableGlobalData->m_debugAI == 5;
+	Int i;
+	for (i = 0; i <= LAYER_LAST; i++)
+		m_layers[i].doDebugIcons();
+	for (x = 0; x < m_extent.hi.x; x++)
+	{
+		for (y = 0; y < m_extent.hi.y; y++)
+		{
+			topLeftCorner.x = (Real)x * 10.0f;
+			topLeftCorner.y = (Real)y * 10.0f;
+			color.red = color.green = color.blue = 0;
+			Bool empty = true;
+			cell = TheAI->pathfinder()->getCell(LAYER_GROUND, x, y);
+			if (cell)
+			{
+				switch (cell->getType())
+				{
+					case PathfindCell::CELL_CLIFF:
+						color.red = 1;
+						empty = false;
+						break;
+					case PathfindCell::CELL_IMPASSABLE:
+						color.blue = 1;
+						color.red = 1;
+						empty = false;
+						break;
+					case PathfindCell::CELL_BRIDGE_IMPASSABLE:
+						color.green = 1;
+						empty = false;
+						break;
+					case PathfindCell::CELL_WATER:
+						color.blue = 1;
+						color.green = 0.3f;
+						color.red = 0.3f;
+						empty = false;
+						break;
+					case PathfindCell::CELL_WATER_7:
+						color.blue = 0.8f;
+						empty = false;
+						if (cell->getFlag23())
+							color.green = 0.2f;
+						break;
+					case PathfindCell::CELL_WALL_EDGE:
+						color.blue = Rva002E7BB8Get();
+						color.red = Rva002E7BB8Get();
+						color.green = Rva002E7BB8Get();
+						empty = false;
+						break;
+					case PathfindCell::CELL_RUBBLE:
+						color.red = 1;
+						color.green = 0.5f;
+						empty = false;
+						break;
+					case PathfindCell::CELL_OBSTACLE:
+						color.green = 1;
+						color.red = 1;
+						empty = false;
+						break;
+					default:
+						if (cell->getPinched())
+						{
+							color.green = 0.7f;
+							color.blue = 0.7f;
+							empty = false;
+						}
+						if (cell->getLayer() == LAYER_RAMP)
+						{
+							color.blue = 0.5f;
+							empty = false;
+						}
+						else if (cell->getLayer() != LAYER_GROUND || cell->m_connectLayer == LAYER_RAMP)
+						{
+							color.blue = 0.7f;
+							color.red = 0.7f;
+							empty = false;
+						}
+						break;
+				}
+			}
+			if (empty && cell->getFlag18())
+			{
+				color.red = 0.3f;
+				empty = false;
+			}
+			Coord3D position;
+			position.x = topLeftCorner.x + 5.0f;
+			position.y = topLeftCorner.y + 5.0f;
+			position.z = 0;
+			if (cell->getLayer() != LAYER_GROUND)
+				position.z = GetWallHeight((PathfindLayerEnum)cell->m_layer, &position, NULL);
+			else
+				position.z = TheTerrainLogic->getGroundHeight(position.x, position.y);
+			if (showCells)
+			{
+				empty = true;
+				color.red = color.green = color.blue = 0;
+				if (cell->hasObjectsInList0())
+				{
+					empty = false;
+					color.red = 1;
+				}
+				if (cell->hasObjectsInList3())
+				{
+					empty = false;
+					color.green = 1;
+				}
+				if (cell->hasObjectsInList4())
+				{
+					empty = false;
+					color.blue = 1;
+				}
+				if (cell->rva0052DB4D(0))
+				{
+					empty = false;
+					color.red = 0;
+					color.blue = 1;
+					color.green = 1;
+				}
+				if (empty && cell->getFlag17())
+				{
+					empty = false;
+					color.red = color.green = color.blue = 0;
+				}
+			}
+			if (!empty)
+			{
+				addIcon(&position, 8.0f, framesToShow - 1, color);
+				if (cell->m_connectLayer != 0)
+				{
+					color.red = color.green = color.blue = 1;
+					addIcon(&position, 3.0f, framesToShow - 1, color);
+				}
+			}
+			if (cell->getFlag17())
+			{
+				color.red = color.green = color.blue = 0;
+				addIcon(&position, 3.0f, framesToShow - 1, color);
+			}
+			Int grade = cell->m_slopeGrade;
+			if (grade > 0)
+			{
+				color.red = (Real)grade * 0.5f;
+				color.blue = 0;
+				color.green = 0;
+				addIcon(&position, 1.5f, framesToShow - 1, color);
+			}
+			if (cell->getFlag21())
+			{
+				color.red = 0;
+				color.green = 0.5f;
+				color.blue = 0;
+				addIcon(&position, 10.0f, framesToShow - 1, color);
+			}
+		}
+	}
+}
 
 // FUNCTION: BFME2 0x002F00E9 size=1197 name=?CheckDestination@Pathfinder@@QAE_NPAVObject@@HHW4PathfindLayerEnum@@H_NPAH2@Z evidence=N:ledger tier=A
 
@@ -1533,6 +1952,45 @@ bool Pathfinder::isAttackViewBlockedByObstacle(const Object *source, const Coord
 // FUNCTION: BFME2 0x002F52A7 size=1343 name=?CheckForAdjust@Pathfinder@@QAE_NPAVObject@@ABVLocomotorSet@@_NHHW4PathfindLayerEnum@@H2PAVCoord3D@@PBU5@MPAHH@Z evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=A
 
 // FUNCTION: BFME2 0x002F57E6 size=319 name=?rva002F57E6@Rva002F57E6Query@@QAE_NIIEIHIIEPAURva002F70E5Coord@@MPAH@Z evidence=?:placeholder tier=A
+// The adjustment test for a candidate cell (Zero Hour's checkForAdjust): the cell exists, is no cliff, lies in the
+// logical map for a human player and passes rva002E9EA7. The destination then moves to the cell's centre, except
+// that for an object other than an aircraft the centre must lie within 50 of the original height (when one is
+// given) and a path must reach it, from the object or from the old destination when that is unreachable.
+Bool Pathfinder::rva002F57E6(Object *obj, const LocomotorSet &locomotorSet, Bool isHuman, Int cellX, Int cellY,
+	PathfindLayerEnum layer, Int iRadius, Bool center, Coord3D *dest, Real originalZ, Int *allyCount)
+{
+	Coord3D adjustDest;
+	PathfindCell *cellP = getCell(layer, cellX, cellY);
+	if (cellP == NULL)
+		return false;
+	if (cellP->getType() == PathfindCell::CELL_CLIFF)
+		return false;
+	if (isHuman)
+	{
+		if (cellX < m_logicalExtent.lo.x || cellY < m_logicalExtent.lo.y || cellX > m_logicalExtent.hi.x || cellY > m_logicalExtent.hi.y)
+			return false;
+	}
+	if (!rva002E9EA7(obj, cellX, cellY, layer, iRadius, center, allyCount))
+		return false;
+	Int cellLayer = cellP->getLayer();
+	adjustDest = cellToWorldForObject(obj, cellX, cellY, (PathfindLayerEnum)cellLayer);
+	if (!obj->isKindOf(KINDOF_AIRCRAFT))
+	{
+		if (originalZ > 0.0f && fabs(adjustDest.z - originalZ) > 50.0f)
+			return false;
+		Bool adjustedPathExists = QuickDoesPathExist(obj, obj->getPosition(), &adjustDest, NULL);
+		Bool pathExists = QuickDoesPathExist(obj, obj->getPosition(), dest, NULL);
+		if (!pathExists)
+		{
+			if (QuickDoesPathExist(obj, dest, &adjustDest, NULL))
+				adjustedPathExists = true;
+		}
+		if (!adjustedPathExists)
+			return false;
+	}
+	*dest = adjustDest;
+	return true;
+}
 
 // FUNCTION: BFME2 0x002F5925 size=853 name=?cellCallback@Rva002F5925Info@@QAEHPAVPathfindCell@@0HH@Z evidence=?:placeholder tier=A
 
@@ -1562,6 +2020,15 @@ template Int Pathfinder::iterateCellsAlongLine<MADStruct>(const Coord3D *, const
 // FUNCTION: BFME2 0x002F70E5 size=102 name=?rva002F70E5@Rva002F70E5Context@@QAE_NIH@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x002F714B size=91 name=?MoveAlliesAwayFromDestination@Pathfinder@@QAEHPAVObject@@PBVCoord3D@@1@Z evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=A
+Int Pathfinder::MoveAlliesAwayFromDestination(Object *obj, const Coord3D *from, const Coord3D *to)
+{
+	Int layer = obj->rva0028B511();
+	if (layer == LAYER_GROUND)
+		layer = TheTerrainLogic->getLayerForDestination(obj, to);
+
+	MADStruct data;
+	return iterateCellsAlongLine(from, to, (PathfindLayerEnum)layer, data.init(obj, to, obj->getAI()->getIgnoredObstacleID()));
+}
 
 // FUNCTION: BFME2 0x002F71A6 size=4605 name=?internal_findHierarchicalPath@Pathfinder@@IAEPAVPath@@_NHPAVObject@@PBVCoord3D@@200PAU4@@Z evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=A
 

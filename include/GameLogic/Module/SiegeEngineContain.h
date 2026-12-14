@@ -80,6 +80,8 @@ public:
 	virtual NameKeyType getModuleNameKey() const;
 	virtual const char *GetSnapshotName() const;
 	virtual void onDelete();
+	virtual void createPayload();
+	virtual void onContaining(Object *obj, Bool wasSelected);
 	virtual void removeFromContainList(Object *obj);
 	virtual void removeAllContained(Bool exposeStealthUnits);
 	virtual void containSlot34(Int);

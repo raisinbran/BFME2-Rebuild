@@ -38,6 +38,7 @@
 #include "GameLogic/AIGroup.h"
 #include "Common/Player.h"
 #include "GameLogic/Module/SpawnBehaviorInterface.h"
+#include "GameLogic/Module/SlavedUpdateInterface.h"
 #include "GameLogic/WeaponTemplate.h"
 #include "GameClient/ControlBar.h"
 #include "GameLogic/LuaScriptEngine.h"
@@ -66,7 +67,6 @@
 #include "GameLogic/Module/SpecialPowerUpdateInterface.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "Common/BitFlagsIO.h"
-#include "GameLogic/SkirmishAI/SkirmishAIManager.h"
 #include "GameLogic/SkirmishAI/AIStatCollector.h"
 #include "GameLogic/Object/Locomotor.h"
 #include "GameLogic/Object/LocomotorTemplate.h"
@@ -81,9 +81,13 @@
 #include "GameLogic/Module/StancesBehavior.h"
 #include "Common/WellKnownKeys.h"
 #include "Common/Dict.h"
-#include "Common/GameAudio.h"
 #include "Common/AudioEventInfo.h"
 #include "Common/AudioEventRef.h"
+#include "GameLogic/FireLogicSystem.h"
+#include "GameLogic/InvisibilityManager.h"
+#include "Common/BuildAssistant.h"
+
+extern FireLogicSystem *TheFireLogicSystem;
 
 NameKeyType Rva0045EE2CGet();	// the StancesBehavior module name key
 // Reads a map object's ambient sound properties: whether the sound is forced off, the customized info, and
@@ -114,6 +118,31 @@ void Object::rva0028AB4E() const
 }
 
 // FUNCTION: BFME2 0x0028AB75 size=135 name=?rva0028AB75@Object@@QAEX_N@Z evidence=?:placeholder tier=A
+void Object::rva0028AB75(Bool flag)
+{
+	// The geometry changed: every spatial manager has to recompute this object.
+	if (m_partitionData)
+		m_partitionData->makeDirty();
+	if (m_collisionManagerData)
+		m_collisionManagerData->makeDirty();
+	if (m_partitionManagerData)
+		m_partitionManagerData->makeDirty();
+
+	if (m_drawable)
+		m_drawable->reactToGeometryChange();
+
+	if (flag)
+	{
+		TheAI->pathfinder()->RemoveObjectFromPathfindMap(this);
+		TheAI->pathfinder()->AddObjectToPathfindMap(this);
+	}
+
+	if (m_49c >= 0)
+	{
+		TheFireLogicSystem->UnregisterObject(this);
+		TheFireLogicSystem->RegisterObject(this);
+	}
+}
 
 // FUNCTION: BFME2 0x0028ABFC size=56 name=?setGeometryInfoZ@Object@@QAEXM@Z evidence=N:ledger tier=A
 void Object::setGeometryInfoZ(Real newZ)
@@ -746,6 +775,11 @@ Module *Object::findModule(NameKeyType wanted) const
 }
 
 // FUNCTION: BFME2 0x0028B701 size=41 name=?rva0028B701@Object@@QAEXM@Z evidence=?:placeholder tier=A
+void Object::setBehaviorsCurseFraction(Real fraction)
+{
+	for (BehaviorModule **b = m_behaviors; *b; ++b)
+		(*b)->slot43(fraction);
+}
 
 // FUNCTION: BFME2 0x0028B72A size=31 name=?rva0028B72A@Object@@QBEXXZ evidence=?:placeholder tier=A
 void Object::rva0028B72A() const
@@ -1263,6 +1297,16 @@ Bool Object::isSlaved() const
 }
 
 // FUNCTION: BFME2 0x0028C513 size=39 name=?rva0028C513@Object@@QBE?AW4ObjectID@@XZ evidence=?:placeholder tier=A
+ObjectID Object::rva0028C513() const
+{
+	for (BehaviorModule **b = m_behaviors; *b; ++b)
+	{
+		SlavedUpdateInterface *slaved = (*b)->getSlavedUpdateInterface();
+		if (slaved)
+			return slaved->getSlaverID();
+	}
+	return INVALID_ID;
+}
 
 // FUNCTION: BFME2 0x0028C53A size=4 name=?get@Rva0028C53AConst@@SAHXZ evidence=?:placeholder tier=A
 
@@ -1381,6 +1425,46 @@ const char *ObjectWeaponStatusHelper::GetSnapshotName() const
 // FUNCTION: BFME2 0x0028CC7C size=61 name=?rva0028CC7C@Object@@QAE_NH@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x0028CCB9 size=253 name=?adjustVictim@Object@@QAEPAV1@PAV1@_NH@Z evidence=N:ledger tier=A
+// The horde that holds this object picks the unit that answers an attack by owner; the object itself when it is in no horde.
+Object *Object::adjustVictim(Object *owner, Bool flag, Int arg)
+{
+	Object *outermost = this;
+	if (!owner)
+		return NULL;
+
+	while (outermost->m_containedBy && outermost->m_containedBy->rva0028C197())
+		outermost = outermost->m_containedBy;
+
+	ContainModuleInterface *contain = outermost->m_contain;
+	if (contain)
+	{
+		HordeContainInterface *horde = contain->getHordeContainInterface();
+		if (horde)
+		{
+			Real range = 0.0f;
+			if (!flag)
+			{
+				range = 99999.0f;
+			}
+			else if (!owner->getTemplate()->isKindOf0x115())
+			{
+				const Weapon *weapon = owner->getCurrentWeapon();
+				if (weapon && !weapon->getTemplate()->isMeleeWeapon())
+					range = weapon->getAttackRange(owner);
+			}
+
+			Object *victim = NULL;
+			if (horde->rva0046D3FC(NULL) > 0)
+			{
+				victim = horde->rva0046C7A4(false, owner->getPosition(), range, owner, arg);
+				if (!victim)
+					victim = horde->rva0046C7A4(false, NULL, 0.0f, NULL, arg);
+			}
+			return victim;
+		}
+	}
+	return this;
+}
 
 // FUNCTION: BFME2 0x0028CDB6 size=53 name=?rva0028CDB6@Object@@QAEXXZ evidence=?:placeholder tier=A
 
@@ -2397,8 +2481,24 @@ void Object::checkDisabledStatus()
 }
 
 // FUNCTION: BFME2 0x002903C3 size=44 name=?rva002903C3@Object@@QAEXXZ evidence=?:placeholder tier=A
+void Object::rva002903C3()
+{
+	if (m_42c > 0 && TheGameLogic->getFrame() > m_42c)
+	{
+		setStatus(OBJECT_STATUS_IGNORE_AI_COMMAND, false);
+		m_42c = 0;
+	}
+}
 
 // FUNCTION: BFME2 0x002903EF size=44 name=?rva002903EF@Object@@QAEXXZ evidence=?:placeholder tier=A
+void Object::rva002903EF()
+{
+	if (m_430 > 0 && TheGameLogic->getFrame() > m_430)
+	{
+		setStatus(OBJECT_STATUS_NO_COLLISIONS, false);
+		m_430 = 0;
+	}
+}
 
 // FUNCTION: BFME2 0x0029041B size=123 name=?rva0029041B@Object@@QAEXPAVPlayer@@@Z evidence=?:placeholder tier=A
 
@@ -2438,7 +2538,45 @@ Bool Object::isMobile() const
 	return true;
 }
 
+extern const ModelConditionFlagType TheWeaponSetTypeToModelConditionTypeMap[];
+
 // FUNCTION: BFME2 0x0029080C size=274 name=?friend_bindToDrawable@Object@@QAEXPAVDrawable@@@Z evidence=N:ledger tier=A
+// Zero Hour's friend_bindToDrawable: the drawable takes the weapon-set conditions and, when the
+// global data asks for it, the time-of-day and weather conditions.
+void Object::friend_bindToDrawable(Drawable *draw)
+{
+	m_drawable = draw;
+	if (m_drawable)
+	{
+		ModelConditionFlags setFlags;
+		ModelConditionFlags clearFlags;
+		for (Int i = 0; i < 104; ++i)
+		{
+			ModelConditionFlagType mc = TheWeaponSetTypeToModelConditionTypeMap[i];
+			if (mc == (ModelConditionFlagType)-1)
+				continue;
+			if (m_weaponSetFlags.test(i))
+				setFlags.set(mc);
+			else
+				clearFlags.set(mc);
+		}
+
+		const GlobalData *globalData = TheWritableGlobalData;
+		if (globalData)
+		{
+			if (globalData->m_forceModelsToFollowTimeOfDay)
+				setFlags.set(7, globalData->m_timeOfDay == TIME_OF_DAY_NIGHT);
+			if (globalData->m_forceModelsToFollowWeather)
+				setFlags.set(8, globalData->m_weather == 1);
+		}
+
+		rva0028CFB2(clearFlags, setFlags);
+		TheGameLogic->m_manager178->rva0043846D(this);
+	}
+
+	for (BehaviorModule **b = m_behaviors; *b; ++b)
+		(*b)->onDrawableBoundToObject();
+}
 
 // FUNCTION: BFME2 0x0029091E size=69 name=?rva0029091E@Object@@QBE_NI@Z evidence=?:placeholder tier=A
 Bool Object::hasWeaponTemplateSetFor(WeaponSetType flag) const
@@ -2449,8 +2587,6 @@ Bool Object::hasWeaponTemplateSetFor(WeaponSetType flag) const
 }
 
 // FUNCTION: BFME2 0x00290963 size=173 name=?setWeaponSetFlag@Object@@QAEXW4WeaponSetType@@@Z evidence=N:ledger tier=A
-extern const ModelConditionFlagType TheWeaponSetTypeToModelConditionTypeMap[];
-
 void Object::setWeaponSetFlag(WeaponSetType flag)
 {
 	m_weaponSetFlags.set(flag);
@@ -3067,6 +3203,21 @@ void Object::clearModelConditionFlagsForHorde(const int *flags)
 }
 
 // FUNCTION: BFME2 0x00293C1B size=92 name=?setModelConditionFlagsForHorde@Object@@QAEXPBH@Z evidence=N:ledger tier=A
+void Object::setModelConditionFlagsForHorde(const int *flags)
+{
+	Object *leader = rva002931F5(false);
+	if (leader)
+	{
+		HordeContainInterface *horde = leader->rva0028C197();
+		if (horde)
+		{
+			ContainmentListView members = horde->hordeSlot66();
+			for (ContainmentList::const_iterator it = members.objects().begin(); it != members.objects().end(); ++it)
+				(*it)->setModelConditionFlags((const ModelConditionFlags &)*flags);
+			leader->setModelConditionFlags((const ModelConditionFlags &)*flags);
+		}
+	}
+}
 
 // FUNCTION: BFME2 0x00293C77 size=98 name=?clearAndSetModelConditionFlagsForHorde@Object@@QAEXPBH0@Z evidence=N:ledger tier=A
 void Object::clearAndSetModelConditionFlagsForHorde(const int *clear, const int *set)
@@ -3522,6 +3673,47 @@ void Object::onCapture(Player *oldOwner, Player *newOwner)
 // FUNCTION: BFME2 0x00297000 size=329 name=?rva00297000@Object@@QAEXPBVCommandButton@@PAV1@HH@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x00297149 size=274 name=?doCommandButtonAtPosition@Object@@QAEXPBVCommandButton@@PBVCoord3D@@HH@Z evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=A
+// Zero Hour's doCommandButtonAtPosition over BFME 2's command numbers.
+void Object::doCommandButtonAtPosition(const CommandButton *commandButton, const Coord3D *pos, Int cmdSource, Int flag)
+{
+	if (isDisabled())
+		return;
+
+	AIUpdateInterface *ai = getAI();
+	if (commandButton)
+	{
+		switch (commandButton->m_command)
+		{
+			case 10:
+				if (ai)
+					ai->aiAttackMoveToPosition(pos, commandButton->m_maxShotsToFire, (CommandSourceType)cmdSource);
+				break;
+			case 14:
+				if (ai)
+					ai->aiIdle((CommandSourceType)cmdSource);
+				break;
+			case 23:
+				rva0028C24C();
+				setWeaponLock((WeaponSlotType)commandButton->m_weaponSlot, LOCKED_TEMPORARILY);
+				if (ai)
+					ai->aiAttackPosition(pos, 1, (CommandSourceType)cmdSource);
+				break;
+			case 24:
+			case 38:
+				if (commandButton->m_specialPower)
+				{
+					UnsignedInt opts = commandButton->m_options | 0x40000;
+					if ((Bool)(UnsignedByte)flag)
+						opts |= 0x20000000;
+					doSpecialPowerAtLocation(commandButton->m_specialPower, pos, opts, cmdSource == 1);
+				}
+				break;
+			case 53:
+				TheBuildAssistant->buildObjectNow(this, commandButton->rva0035B570(), pos, 0.0f, getControllingPlayer());
+				break;
+		}
+	}
+}
 
 // FUNCTION: BFME2 0x0029725B size=86 name=?bfmeApplyABG@BfmeK1094@@QAEXPAX0@Z evidence=N:ledger tier=A
 
@@ -3727,7 +3919,7 @@ void Object::restoreOriginalTeam()
 
 	setTeam(originalTeam);
 
-	if (getControllingPlayer() && getControllingPlayer()->getIsPlayerDeadByte())
+	if (getControllingPlayer() && getControllingPlayer()->isPlayerDead())
 		kill(DAMAGE_UNRESISTABLE, DEATH_NORMAL);
 }
 

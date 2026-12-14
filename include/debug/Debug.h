@@ -136,6 +136,8 @@ public:
 	virtual void SetWindowed(bool windowed);					// 44: 0x00039880 stores 1/-1 at +0x9F55; name: structural
 	virtual const char *AddLogGroup(const char *fileOrGroup, const char *descr);	// 45: 0x000390D0
 
+	void broadcast();
+
 	Debug &operator<<(const Format &value) { return operator<<(value.m_buffer); }
 
 	// Zero Hour's stream manipulators (debug_debug.h): each is an inline operator<< that sets the radix, the width or the fill character.
@@ -241,7 +243,7 @@ public:
 	IOBuffer ioBuffer[7];							// +0x9C84
 	int curType;									// +0x9CF4 7 (no string type) when idle
 	char curSource[256];							// +0x9CF8
-	int disableAssertsEtc;							// +0x9DF8
+	long disableAssertsEtc;							// +0x9DF8
 	FrameHashEntry *curFrameEntry;					// +0x9DFC
 	PatternListEntry *firstPatternEntry;			// +0x9E00
 	PatternListEntry *lastPatternEntry;				// +0x9E04
@@ -305,6 +307,6 @@ extern Debug *theDebug;								// RVA 0x009E0880
 // is `mov eax, [s]; ... debug << s.str()` through slot 14 (operator<<(const char *)); KeepObjectDie's
 // constructor 0x00486D73 calls it with the template name.
 template <class CharT> class StringBase;
-template <class CharT> Debug &operator<<(Debug &debug, const StringBase<CharT> &text) { return debug << text.str(); }
+template <class CharT> Debug &operator<<(Debug &debug, const StringBase<CharT> &text) { debug << text.str(); return debug; }
 
 #endif

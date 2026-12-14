@@ -196,11 +196,51 @@ class MergeQueuePlanTests(unittest.TestCase):
             self.assertEqual(outputs["has_shards"], "no")
             self.assertEqual(outputs["shards"], "[]")
 
+    def test_plans_wide_merge_group_between_193_and_512_tus(self):
+        for n_tus, expected_shards in ((200, 25), (512, 64)):
+            with self.subTest(n_tus=n_tus), tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                base_files = {"include/Big.h": "int big();\n"}
+                for i in range(n_tus):
+                    base_files[f"src/U{i:03d}.cpp"] = f'#include "Big.h"\nint u{i}() {{ return 0; }}\n'
+                    base_files[f"expected/U{i:03d}.cpp.json"] = "{}\n"
+                work, remote, base_sha = make_repo(root, base_files)
+                head_sha = commit_queue(work, remote, {"include/Big.h": "int big(); // change\n"})
+                out = root / "plans"
+                env = mq_env(root, base_sha, head_sha)
+                env["BFME_MQ_SHARD_SIZE"] = "4"
+                manifest = mq_plan.plan_merge_group(out, env=env, repo_dir=remote, remote=str(remote))
+                self.assertEqual(manifest["status"], "planned")
+                self.assertEqual(manifest["total_tus"], n_tus)
+                self.assertEqual(len(manifest["shards"]), expected_shards)
+                self.assertLessEqual(len(manifest["shards"]), 64)
+                seen = []
+                for idx in manifest["shards"]:
+                    plan = common.read(out / f"shard-{idx}/plan.json")
+                    self.assertLessEqual(len(plan["request_paths"]), mq_plan.SHARD_SIZE)
+                    seen.extend(plan["request_paths"])
+                self.assertEqual(sorted(seen), [f"src/U{i:03d}.cpp" for i in range(n_tus)])
+
+    def test_missing_ledgers_on_unchanged_includers_refuse_in_path_order(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            work, remote, base = make_repo(root, {
+                "include/X.h": "int x;\n",
+                "src/B.cpp": '#include "X.h"\n',
+                "src/A.cpp": '#include "X.h"\n',
+            })
+            head = commit_queue(work, remote, {"include/X.h": "int y;\n"})
+            env = mq_env(root, base, head)
+            manifest = mq_plan.plan_merge_group(root / "plans", env=env, repo_dir=remote, remote=str(remote))
+            self.assertEqual(manifest["status"], "refused")
+            self.assertIn("Missing expected ledger expected/A.cpp.json", manifest["reason"])
+            self.assertEqual(read_outputs(env["GITHUB_OUTPUT"])["has_shards"], "no")
+
     def test_refuses_too_many_affected_tus(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             base_files = {"include/Big.h": "int big();\n"}
-            for i in range(193):
+            for i in range(intake.MAX_AFFECTED + 1):
                 base_files[f"src/U{i:03d}.cpp"] = f'#include "Big.h"\nint u{i}() {{ return 0; }}\n'
                 base_files[f"expected/U{i:03d}.cpp.json"] = "{}\n"
             work, remote, base_sha = make_repo(root, base_files)
@@ -209,7 +249,7 @@ class MergeQueuePlanTests(unittest.TestCase):
             env = mq_env(root, base_sha, head_sha)
             manifest = mq_plan.plan_merge_group(out, env=env, repo_dir=remote, remote=str(remote))
             self.assertEqual(manifest["status"], "refused")
-            self.assertIn(">192", manifest["reason"])
+            self.assertIn(f">{intake.MAX_AFFECTED}", manifest["reason"])
             self.assertEqual(read_outputs(env["GITHUB_OUTPUT"])["has_shards"], "no")
 
     def test_g1_defense_in_depth_refusals(self):
@@ -480,8 +520,55 @@ class WorkflowSafetyTests(unittest.TestCase):
             "ci/managed-check/merge_queue_plan.py",
             "ci/managed-check/merge_queue_report.py",
             "boat-small/from=bfme2-compiler-v1",
+            "tools/judge/bin/demangle",
         ):
             self.assertIn(required, wf)
+
+    def test_header_trusted_receipt_runner_selection_and_inline_virtual_ratchet(self):
+        import common, header_trusted_action as hta
+        sys.path.insert(0, str(ROOT / "ci/managed-check/inline_virtual"))
+        import inline_virtual_shadow as shadow, inline_virtual_receipt as receipt
+
+        self.assertEqual(common.active_runner({}), common.DEFAULT_RUNNER_LABEL)
+        with self.assertRaises(ValueError):
+            common.active_runner({"BFME_PR_RUNNER": "unknown-runner"})
+
+        run = {"id": "10", "attempt": "1"}
+        decision = {"number": 5, "base": "a" * 40, "head": "b" * 40, "tree": "c" * 40, "plan": "d" * 64}
+        rec = hta.receipt_binding(decision, run) | {"base_tree": "e" * 40, "observations": {}}
+        self.assertEqual(hta.verified_receipt(rec, decision, run), rec)
+        with self.assertRaises(ValueError):
+            hta.verified_receipt(rec | {"head": "f" * 40}, decision, run)
+
+        eff = shadow.decode(b"\x33\xc0\xc3")
+        self.assertEqual((eff.kind, eff.value, eff.pop), ("eax", 0, 0))
+        self.assertEqual(shadow.compare(eff, shadow.decode(b"\xb8\x01\x00\x00\x00\xc3"), "?f@A@@UAEHXZ"), "mismatch")
+        base_r = {"pin": "a" * 40, "required_tus": 1, "authenticated_tus": 1,
+                  "requested_owners": ["A"], "findings": [], "coverage_holes": [],
+                  "comparable": [("??_7A@@6B@", 0x1000, 0, 0x2000)]}
+        finding = {"table": "??_7A@@6B@", "owner": "A", "table_rva": 0x1000, "slot": 0,
+                   "retail_target": 0x2000, "symbol": "?f@A@@UAEHXZ",
+                   "ours": {"kind": "eax", "value": 0, "pop": 0, "write": None},
+                   "reference": {"kind": "eax", "value": 1, "pop": 0, "write": None}}
+        finding["fingerprint"] = shadow.fingerprint(finding)
+        head_r = dict(base_r, pin="b" * 40, findings=[finding])
+        ev = receipt.evaluate(head_r, base_r, expected_head="b" * 40, expected_parent="a" * 40, scope_complete=True)
+        self.assertEqual(ev["status"], "fail")
+
+    def test_pool_compare_normalizes_crlf_source_markers(self):
+        import pool_compare
+        seen = []
+        class StubJudge:
+            def effective_source(self, tu, text): seen.append(text); return text
+            def compile_settings(self, src): return (["/O2"], {}, [])
+            def compiler_base(self, src): return ["/c"]
+            def compilation_contract(self, flags, env, base): return "a" * 64
+        tp = pool_compare.TrustedPaths({}, {})
+        src_lf = b"// cl: /O2\nint f() { return 0; }\n"
+        p_lf = tp.plan(StubJudge(), "src/a.cpp", src_lf, "b" * 64)
+        p_crlf = tp.plan(StubJudge(), "src/a.cpp", src_lf.replace(b"\n", b"\r\n"), "b" * 64)
+        self.assertEqual(seen[0], seen[1])
+        self.assertEqual(p_lf, p_crlf)
 
 
 if __name__ == "__main__":
