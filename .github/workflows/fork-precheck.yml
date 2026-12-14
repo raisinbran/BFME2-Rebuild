@@ -1,7 +1,7 @@
-name: Targeted sentence surface recovery
+name: Current recovery native verification
 on:
   push:
-    branches: [ci-feedback/surface-cleanup-20261212]
+    branches: [ci-feedback/current-recovery-20261213]
 permissions: {}
 jobs:
   verify:
@@ -13,10 +13,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [reset, pending]
+        target: [reset, particle]
     env:
       TARGET: ${{ matrix.target }}
-      BASE: a3fe2b5843a8f90012e5437edb534df1b6d4ccc6
+      BASE: e68b76bf7d7120923cc795be02febb1bc384850a
       GIT_AUTHOR_NAME: github-actions[bot]
       GIT_COMMITTER_NAME: github-actions[bot]
       GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
@@ -25,49 +25,47 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: Open-BFME/BFME2-Rebuild
-          ref: a3fe2b5843a8f90012e5437edb534df1b6d4ccc6
+          ref: e68b76bf7d7120923cc795be02febb1bc384850a
           fetch-depth: 0
           persist-credentials: false
-      - name: Prepare isolated typed surface cleanup candidate
+      - name: Prepare current-main recovery
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$BASE"
           git branch -f main "$BASE"
           mkdir -p /tmp/surface-check
-          python3 - <<'PY'
-          import pathlib, os
-          def replace(path, old, new):
-              p=pathlib.Path(path)
-              raw=p.read_bytes()
-              nl=b'\r\n' if b'\r\n' in raw else b'\n'
-              def enc(s): return s.encode().replace(b'\n',nl)
-              if raw.count(enc(old)) != 1:
-                  raise SystemExit('Unmatched or ambiguous source anchor: '+path)
-              p.write_bytes(raw.replace(enc(old),enc(new),1))
-          target=os.environ['TARGET']
-          name, member, rva = {'reset': ('Reset_Sentence_Data','m_sentenceData','0x00154F10'), 'pending': ('Release_Pending_Surfaces','m_pendingSurfaces','0x00154F70')}[target]
-          replace('include/WW3D2/SurfaceClass.h','\tSurfaceClass &operator=(const SurfaceClass &other);','\tSurfaceClass &operator=(const SurfaceClass &other);\n\tinline void Release();')
-          replace('include/WW3D2/SurfaceClassInline.h','\n#endif\n','\ninline void SurfaceClass::Release()\n{\n\tif (m_surface)\n\t{\n\t\tm_surface->Release();\n\t\tm_surface = 0;\n\t}\n}\n\n#endif\n')
-          replace('include/WW3D2/Render2DSentenceClass.h','private:\n\tstruct SentenceDataStruct','private:\n\tvoid '+name+'();\n\n\tstruct SentenceDataStruct')
-          path='src/Code/Libraries/Source/WWVegas/WW3D2/render2dsentence.cpp'
-          replace(path,'// psdk\n','// psdk\n// dxsdk\n')
-          replace(path,'#include "WW3D2/Render2DSentenceClass.h"\n','#include "WW3D2/Render2DSentenceClass.h"\n#include "WW3D2/SurfaceClassInline.h"\n')
-          p=pathlib.Path(path)
-          raw=p.read_bytes()
-          nl=b'\r\n' if b'\r\n' in raw else b'\n'
-          marker=b'// FUNCTION: BFME2 '+rva.encode()+b' '
-          assert raw.count(marker)==1
-          start=raw.index(nl,raw.index(marker))+len(nl)
-          end=raw.find(b'// FUNCTION:',start)
-          assert end>start and not raw[start:end].strip()
-          body='void Render2DSentenceClass::'+name+'()\n{\n\tfor (int i = 0; i < '+member+'.Count(); ++i)\n\t\t'+member+'[i].Surface.Release();\n\tif ('+member+'.Count() > 0)\n\t\t'+member+'.Delete_All();\n}\n\n'
-          p.write_bytes((raw[:start]+body.encode().replace(b'\n',nl)+raw[end:]).replace(b'// dxsdk\r\n', b'// dxsdk\n'))
+          if [ "$TARGET" = particle ]; then
+            git fetch --quiet origin refs/pull/2346/head
+            test "$(git rev-parse FETCH_HEAD)" = 75085d2172321acc265d19ee2fe1c4e2446ae4de
+            git diff --binary 4b5af595b2ea76baab5281546f86fc05b9aab822 FETCH_HEAD -- include/GameClient/ParticleSys.h src/Code/GameEngine/Source/GameClient/System/FXParticleSystem.cpp | git apply --3way --index
+          else
+            python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('include/WW3D2/Render2DSentenceClass.h')
+          raw = p.read_bytes()
+          anchor = b'\tvoid Release_Pending_Surfaces();'
+          assert raw.count(anchor) == 1 and b'void Reset_Sentence_Data();' not in raw
+          nl = b'\r\n' if b'\r\n' in raw else b'\n'
+          p.write_bytes(raw.replace(anchor,b'\tvoid Reset_Sentence_Data();'+nl+anchor,1))
+          p = pathlib.Path('src/Code/Libraries/Source/WWVegas/WW3D2/render2dsentence.cpp')
+          raw = p.read_bytes()
+          nl = b'\r\n' if b'\r\n' in raw else b'\n'
+          assert b'#include "WW3D2/SurfaceClassInline.h"' in raw
+          marker = b'// FUNCTION: BFME2 0x00154F10 '
+          assert raw.count(marker) == 1
+          start = raw.index(nl,raw.index(marker))+len(nl)
+          end = raw.find(b'// FUNCTION:',start)
+          assert end > start and not raw[start:end].strip()
+          body = b'void Render2DSentenceClass::Reset_Sentence_Data()\n{\n\tfor (int i = 0; i < m_sentenceData.Count(); ++i)\n\t\tm_sentenceData[i].Surface.Release();\n\tif (m_sentenceData.Count() > 0)\n\t\tm_sentenceData.Delete_All();\n}\n\n'
+          p.write_bytes(raw[:start]+body.replace(b'\n',nl)+raw[end:])
           PY
-          git add -u
+            git add -u
+          fi
           git -c core.whitespace=cr-at-eol diff --cached --check
-          git commit -m "Test typed sentence surface release"
+          git commit -m "Revalidate existing recovery on current main"
           git rev-parse HEAD >/tmp/surface-check/head.txt
+          git rev-parse HEAD^{tree} >/tmp/surface-check/tree.txt
           git diff --binary "$BASE" HEAD >/tmp/surface-check/candidate.patch
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
@@ -105,7 +103,7 @@ jobs:
           out=pathlib.Path('/tmp/surface-check')
           if not (out/'precheck.json').is_file(): sys.exit(0)
           data=json.loads((out/'precheck.json').read_text())
-          target={'reset':0x154f10,'pending':0x154f70}[os.environ['TARGET']]
+          target={'reset':0x154f10,'particle':0x1f462c}[os.environ['TARGET']]
           rows=[r for r in data.get('functions',[]) if int(r['rva'],16)==target]
           print('Native verdict:', (out/'exit.txt').read_text().strip(), 'targets:', rows, 'counts:', data.get('counts'), 'rules:', data.get('rules'))
           if rows and rows[0]['after'] != 'MATCH':
@@ -120,4 +118,125 @@ jobs:
         with:
           name: surface-check-${{ matrix.target }}
           path: /tmp/surface-check/
+          if-no-files-found: error
+  evidence:
+    if: github.repository == 'raisinbran/BFME2-Rebuild'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: Open-BFME/BFME2-Rebuild
+          ref: e68b76bf7d7120923cc795be02febb1bc384850a
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Recover retail caller and interface witnesses
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/recovery-evidence
+          python3 - <<'PY' | tee /tmp/recovery-evidence/witnesses.txt
+          import pathlib,struct,re,bisect,subprocess
+          b=pathlib.Path('baseline/game.dat').read_bytes()
+          u16=lambda p:struct.unpack_from('<H',b,p)[0]
+          u32=lambda p:struct.unpack_from('<I',b,p)[0]
+          pe=u32(0x3c); assert b[pe:pe+4]==b'PE\0\0'
+          n=u16(pe+6); opt=pe+24; image=u32(opt+28); assert image==0x400000
+          sh=opt+u16(pe+20)
+          sections=[]
+          for i in range(n):
+              p=sh+i*40
+              name=b[p:p+8].split(b'\0')[0].decode('ascii')
+              size,va,rawsize,ptr=struct.unpack_from('<IIII',b,p+8)
+              sections.append((name,va,size,ptr,rawsize))
+          text=next(x for x in sections if x[0]=='.text')
+          lo,sz,off,rawsz=text[1:]
+          code=b[off:off+min(sz,rawsz)]
+          def offset(va):
+              r=va-image
+              for _,s,n,p,k in sections:
+                  if s<=r<s+min(n,k): return p+r-s
+              return None
+          def getptr(va):
+              p=offset(va)
+              return u32(p) if p is not None and p+4<=len(b) else None
+          def incode(va): return image+lo<=va<image+lo+len(code)
+          rows={}
+          rx=re.compile(r'^// FUNCTION: BFME2 (0x[0-9A-Fa-f]+) size=(\d+) name=([^ ]+)',re.M)
+          for p in pathlib.Path('src').rglob('*'):
+              if p.suffix not in ('.c','.cpp'): continue
+              for m in rx.finditer(p.read_text(errors='replace')):
+                  rows[int(m[1],16)]=(int(m[2]),str(p),m[3])
+          keys=sorted(rows)
+          def owner(rva):
+              j=bisect.bisect_right(keys,rva)-1
+              if j<0:return None
+              k=keys[j]; size,p,name=rows[k]
+              return (hex(k),p,name) if rva<k+size else None
+          def insn(start,stop):
+              r=subprocess.run(['objdump','-d','-M','intel','--start-address='+hex(start),'--stop-address='+hex(stop),'baseline/game.dat'],capture_output=True,text=True,check=True)
+              return r.stdout
+          def refs(target):
+              matches=[]
+              for m in re.finditer(b'[\xe8\xe9]',code):
+                  i=m.start()
+                  if i+5>len(code):continue
+                  if image+lo+i+5+struct.unpack_from('<i',code,i+1)[0]!=target:continue
+                  at=lo+i; row=owner(at)
+                  confirmed=False
+                  if row:
+                      start=int(row[0],16)
+                      try: confirmed=bool(re.search(r'^\s*'+format(image+at,'x')+r':.*\b(?:call|jmp)\b',insn(image+start,image+start+rows[start][0]),re.M))
+                      except subprocess.CalledProcessError:pass
+                  matches.append((hex(at),row,confirmed))
+              return matches
+          for rva in (0x9aa2d,0x28bd3a):
+              target=image+rva
+              print('TARGET',hex(rva),'relative candidates',refs(target))
+              for name,s,n,p,k in sections:
+                  if name not in ('.text','.rdata','.data'):continue
+                  seq=b[p:p+min(n,k)]
+                  hits=[hex(s+m.start()) for m in re.finditer(re.escape(struct.pack('<I',target)),seq)]
+                  print('ABSOLUTE',name,'count',len(hits),'first',hits[:12])
+          print('BRIDGE direct calls:')
+          for line in insn(image+0x27fd2a,image+0x27fd2a+713).splitlines():
+              m=re.search(r'^\s*([0-9a-f]+):.*\bcall\s+([0-9a-f]+)\b',line)
+              if m:
+                  addr=int(m[2],16)
+                  print('call-site',hex(int(m[1],16)-image),'target',hex(addr-image),owner(addr-image))
+          common=image+0xd43d0
+          defaults=[common]*43+[image+0x47a69c,image+0xb3fd0,image+0x47a69c,image+0x47a69c]
+          candidates=[]
+          for name,s,n,p,k in sections:
+              if name not in ('.rdata','.data'):continue
+              seq=b[p:p+min(n,k)]
+              for m in re.finditer(re.escape(struct.pack('<I',defaults[46])),seq):
+                  i=m.start()-46*4
+                  if i<0 or i%4 or i+188>len(seq):continue
+                  table=struct.unpack_from('<47I',seq,i)
+                  if sum(a==z for a,z in zip(table,defaults))<37 or not all(incode(x) for x in table):continue
+                  if table[33]==common:continue
+                  va=image+s+i
+                  candidates.append((va,table))
+          print('SLOT33 non-default table candidates',len(candidates))
+          for va,table in candidates[:40]:
+              target=table[33]
+              rva=target-image
+              print('TABLE',hex(va),'slot33',hex(rva),owner(rva),'neighbor overrides',[(j,hex(x-image)) for j,x in enumerate(table[:43]) if x!=common])
+              references=[lo+m.start() for m in re.finditer(re.escape(struct.pack('<I',va)),code)]
+              print('TABLE code references',[(hex(r),owner(r)) for r in references[:20]])
+              col=getptr(va-4)
+              td=getptr(col+12) if col and offset(col) is not None else None
+              if td and offset(td) is not None:
+                  o=offset(td)+8
+                  name=b[o:o+140].split(b'\0')[0]
+                  if name.startswith(b'.?A'):print('RTTI',name.decode('ascii',errors='replace'))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: retail-recovery-witnesses
+          path: /tmp/recovery-evidence/
           if-no-files-found: error
