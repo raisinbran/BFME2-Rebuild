@@ -1,78 +1,149 @@
-name: Bounded bridge and click-reaction retail evidence
+name: Bounded typed click-reaction interface probe
 on:
   push:
-    branches: [ci-feedback/bridge-retail-evidence-20261214]
+    branches: [ci-feedback/click-reaction-typed-20261214]
 permissions: {}
 jobs:
-  evidence:
+  verify:
     if: github.repository == 'raisinbran/BFME2-Rebuild'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     permissions:
       contents: read
+    env:
+      BASE: 9395799514fb106eb4b35d733f00a935b2dc90d6
+      GIT_AUTHOR_NAME: github-actions[bot]
+      GIT_COMMITTER_NAME: github-actions[bot]
+      GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+      GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: Open-BFME/BFME2-Rebuild
           ref: 9395799514fb106eb4b35d733f00a935b2dc90d6
-          fetch-depth: 1
+          fetch-depth: 0
           persist-credentials: false
-      - name: Collect bounded native witnesses
+      - name: Prepare scratch typed interface and selection candidate
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p /tmp/native-evidence
+          test "$(git rev-parse HEAD)" = "$BASE"
+          git branch -f main "$BASE"
+          mkdir -p /tmp/click-check
           python3 - <<'PY'
-          import pathlib,struct,re,subprocess,json
-          b=pathlib.Path('baseline/game.dat').read_bytes()
-          u16=lambda p:struct.unpack_from('<H',b,p)[0]
-          u32=lambda p:struct.unpack_from('<I',b,p)[0]
-          pe=u32(0x3c); opt=pe+24; image=u32(opt+28)
-          n=u16(pe+6); sh=opt+u16(pe+20)
-          sections=[]
-          for k in range(n):
-              p=sh+k*40
-              size,va,rawsize,ptr=struct.unpack_from('<IIII',b,p+8)
-              sections.append((va,size,ptr,rawsize,b[p:p+8].rstrip(b'\0')))
-          def off(va):
-              r=va-image
-              for s,n,p,k,_ in sections:
-                  if s<=r<s+min(n,k):return p+r-s
-              raise ValueError(hex(va))
-          def dis(start,size):
-              return subprocess.check_output(['objdump','-d','-M','intel','--start-address='+hex(image+start),'--stop-address='+hex(image+start+size),'baseline/game.dat'],text=True)
-          out=pathlib.Path('/tmp/native-evidence')
-          for name,rva,size in [('bridge',0x27fd2a,713),('click-slot0',0x4543e3,32),('click-slot1',0x4596f9,363),('click-slot2',0x459864,220),('select',0x23c924,212)]:
-              d=dis(rva,size)
-              constants={}
-              for addr in re.findall(r'(?:ds:|\[)0x([0-9a-f]{6,8})(?:\]|\b)',d):
-                  va=int(addr,16)
-                  try:
-                      p=off(va); constants[hex(va)]={'u32':hex(u32(p)),'float':struct.unpack_from('<f',b,p)[0]}
-                  except (ValueError,struct.error): pass
-              (out/(name+'.txt')).write_text(d+'\nConstants: '+repr(constants)+'\n')
-          # Extract ledger evidence only for the selected exact RVAs, including ownership.
-          ledger=json.loads(pathlib.Path('config/map.json').read_text())
-          targets={0x27fd2a,0x4543e3,0x4596f9,0x459864,0x28bd3a,0x23c924}
-          found=[]
-          def visit(x,owner=None):
-              if isinstance(x,dict):
-                  owner=x.get('object_id',owner)
-                  a=x.get('rva')
-                  try: addr=int(str(a),16) if isinstance(a,str) else int(a)
-                  except (ValueError,TypeError): addr=None
-                  if addr in targets:
-                      found.append({'owner':owner,'fields':{k:v for k,v in x.items() if not isinstance(v,(dict,list))},'accepted_names':x.get('accepted_names')})
-                  for v in x.values():
-                      if isinstance(v,(list,dict)):visit(v,owner)
-              elif isinstance(x,list):
-                  for v in x:visit(v,owner)
-          visit(ledger)
-          (out/'ledger.json').write_text(json.dumps(found,indent=2))
-          print('Collected bounded bridge, select and secondary-interface evidence; no source changes.')
+          import pathlib
+          def replace(path, old, new):
+              p=pathlib.Path(path)
+              raw=p.read_bytes()
+              nl=b'\r\n' if b'\r\n' in raw else b'\n'
+              def enc(s): return s.encode().replace(b'\n',nl)
+              if raw.count(enc(old)) != 1:
+                  raise SystemExit('Unmatched or ambiguous source anchor: '+path+' '+old)
+              p.write_bytes(raw.replace(enc(old),enc(new),1))
+          h='include/GameLogic/Module/BehaviorModule.h'
+          replace(h,'class RunOffMapBehaviorInterface;\n','class RunOffMapBehaviorInterface;\nclass ClickReactionBehaviorInterface;\n')
+          replace(h,'virtual void *slot33() = 0;','virtual ClickReactionBehaviorInterface *getClickReactionBehaviorInterface() = 0;')
+          replace(h,'virtual void *slot33() { return 0; }','virtual ClickReactionBehaviorInterface *getClickReactionBehaviorInterface() { return 0; }')
+          h='include/GameLogic/Module/ClickReactionBehavior.h'
+          replace(h,'class ClickReactionBehavior : public UpdateModule\n','class ClickReactionBehaviorInterface\n{\npublic:\n\tvirtual ClickReactionBehaviorInterface *getClickReactionBehaviorInterface() = 0;\n\tvirtual void onSelected() = 0;\n\tvirtual void clearClickReaction(Bool clearDrawable) = 0;\n};\n\nclass ClickReactionBehavior : public UpdateModule, public ClickReactionBehaviorInterface\n')
+          replace(h,'\tvirtual const char *GetSnapshotName() const;','\tvirtual const char *GetSnapshotName() const;\n\tvirtual ClickReactionBehaviorInterface *getClickReactionBehaviorInterface() { return this; }\n\tvirtual void onSelected();\n\tvirtual void clearClickReaction(Bool clearDrawable);')
+          replace(h,'\tUnsignedByte m_gap0x20[0x4];\n','')
+          h='include/GameLogic/Object.h'
+          replace(h,'class SpawnBehaviorInterface;\n','class SpawnBehaviorInterface;\nclass ClickReactionBehaviorInterface;\n')
+          replace(h,'void *rva0028BD3A() const;','ClickReactionBehaviorInterface *getClickReactionBehaviorInterface() const;')
+          p='src/Code/GameEngine/Source/GameLogic/Object/Object.cpp'
+          replace(p,'void *Object::rva0028BD3A() const','ClickReactionBehaviorInterface *Object::getClickReactionBehaviorInterface() const')
+          replace(p,'void *found = (*b)->slot33();','ClickReactionBehaviorInterface *found = (*b)->getClickReactionBehaviorInterface();')
+          p='src/unk/O0023C8DA.cpp'
+          replace(p,'#include "GameLogic/Object.h"\n','#include "GameLogic/Object.h"\n#include "GameLogic/Module/ClickReactionBehavior.h"\n')
+          p=pathlib.Path(p)
+          raw=p.read_bytes()
+          nl=b'\r\n' if b'\r\n' in raw else b'\n'
+          marker=b'// FUNCTION: BFME2 0x0023C924 '
+          assert raw.count(marker)==1
+          start=raw.index(nl,raw.index(marker))+len(nl)
+          end=raw.find(b'// FUNCTION:',start)
+          assert end>start and not raw[start:end].strip()
+          body="void GameLogic::selectObject(Object *obj, Bool createNewSelection, UnsignedInt playerMask, Bool affectClient)\n{\n\tif (obj == NULL)\n\t\treturn;\n\n\tif (!obj->isMassSelectable() && !createNewSelection)\n\t\treturn;\n\n\twhile (playerMask != 0)\n\t{\n\t\tPlayer *player = ThePlayerList->getEachPlayerFromMask((Int &)playerMask);\n\t\tif (player == NULL)\n\t\t\treturn;\n\n\t\tAIGroup *group = TheAI->createGroup();\n\t\tgroup->add(obj);\n\t\tif (createNewSelection)\n\t\t\tplayer->setCurrentlySelectedAIGroup(group);\n\t\telse\n\t\t\tplayer->addAIGroupToCurrentSelection(group);\n\n\t\tTheAI->destroyGroup(group);\n\n\t\tif (affectClient)\n\t\t{\n\t\t\tDrawable *draw = obj->getDrawable();\n\t\t\tif (draw)\n\t\t\t\tTheInGameUI->selectDrawable(draw);\n\t\t}\n\n\t\tif (player == obj->getControllingPlayer())\n\t\t{\n\t\t\tClickReactionBehaviorInterface *reaction = obj->getClickReactionBehaviorInterface();\n\t\t\tif (reaction)\n\t\t\t\treaction->onSelected();\n\t\t}\n\n\t\tobj->onSelectedByPlayer(player);\n\t}\n}\n"
+          p.write_bytes(raw[:start]+body.encode().replace(b'\n',nl)+nl+raw[end:])
+          PY
+          git add -u
+          git -c core.whitespace=cr-at-eol diff --cached --check
+          git commit -m "EXTRA CAUTION: probe typed click reaction contract" -m "Removed-Declaration: BehaviorModuleInterface::slot33
+          Removed-Declaration: BehaviorModule::slot33
+          Removed-Declaration: Object::rva0028BD3A
+          Removed-Declaration: ClickReactionBehavior::m_gap0x20"
+          git rev-parse HEAD >/tmp/click-check/head.txt
+          git rev-parse HEAD^{tree} >/tmp/click-check/tree.txt
+          git diff --binary "$BASE" HEAD >/tmp/click-check/candidate.patch
+      - name: Check source rules and measure affected scope
+        shell: bash
+        run: |
+          set +e
+          python3 tools/gates/gate.py . "$BASE" HEAD --json /tmp/click-check/gate.json >/tmp/click-check/gate.txt 2>&1
+          rc=$?
+          echo "$rc" >/tmp/click-check/gate-exit.txt
+          tail -n 30 /tmp/click-check/gate.txt
+          python3 - <<'PY'
+          import sys,pathlib,json,subprocess
+          sys.path.insert(0,str(pathlib.Path('tools/local_check').resolve()))
+          import precheck
+          repo=pathlib.Path.cwd()
+          base=subprocess.check_output(['git','rev-parse','main'],text=True).strip()
+          head=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+          plan=precheck.plan_changes(repo,base,head)
+          out={'affected':len(plan.affected),'refusals':plan.refusals,'changed':plan.changed}
+          pathlib.Path('/tmp/click-check/scope.json').write_text(json.dumps(out,indent=2))
+          print(out)
+          PY
+          exit 0
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.cache/bfme2-rebuild
+            ~/.config/bfme2-rebuild
+            ~/.cache/bfme2-judge
+          key: bfme2-vc71-toolchain-v1-${{ hashFiles('docs/compiler-image.md', 'tools/local_check/setup_toolchain.py') }}
+          restore-keys: |
+            bfme2-vc71-toolchain-v1-
+      - name: Install and verify VC++ host
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo dpkg --add-architecture i386
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends wine wine32:i386 g++ llvm-18-dev
+          python3 tools/local_check/setup_toolchain.py
+      - name: Measure only the relevant native TUs for evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib,json,sys,subprocess,tempfile,os
+          out=pathlib.Path('/tmp/click-check')
+          sys.path.insert(0,str(pathlib.Path('tools/local_check').resolve()))
+          import precheck
+          j=precheck.JudgeRunner('host',precheck.load_toolchain(None,auto_setup=False),pathlib.Path.cwd())
+          tus=['src/unk/O0023C8DA.cpp','src/Code/GameEngine/Source/GameLogic/Object/Object.cpp','src/unk/O00459553.cpp']
+          base=os.environ['BASE']
+          head=(out/'head.txt').read_text().strip()
+          with tempfile.TemporaryDirectory(prefix='click-probe-') as scratch:
+              d0=j(base,tus,pathlib.Path(scratch))
+              d1=j(head,tus,pathlib.Path(scratch))
+          t0,t1=precheck.results_table(d0),precheck.results_table(d1)
+          rows=precheck.function_rows(t0,t1,set(tus))
+          relevant={0x23c924,0x28bd3a,0x45961d,0x459553}
+          changed=[r for r in rows if int(r['rva'],16) in relevant or r.get('before')!=r.get('after') or 'lost proof' in r.get('label','')]
+          report={'base':base,'head':head,'scope':'3 focused TUs, not full precheck','changes':changed,'errors':{t:x.get('error') for t,x in t1.items() if x.get('error')},'targets':[r for item in t1.values() for r in item['rows'] if int(r['rva'],16) in relevant]}
+          (out/'focused.json').write_text(json.dumps(report,indent=2,default=list))
+          print('Target statuses:',[(r.get('rva'),r.get('status'),r.get('proof')) for r in report['targets']])
+          for tu,rva in [(tus[0],'0x23c924'),(tus[1],'0x28bd3a')]:
+              with (out/('diff-'+rva+'.txt')).open('w') as log:
+                  subprocess.run([sys.executable,'tools/judge/bin/judge.py','HEAD',tu,'--diff',rva],env=j._host_env(),stdout=log,stderr=subprocess.STDOUT,check=False,timeout=180)
           PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
         with:
-          name: bounded-native-witnesses
-          path: /tmp/native-evidence/
+          name: typed-click-reaction-evidence
+          path: /tmp/click-check/
           if-no-files-found: error
