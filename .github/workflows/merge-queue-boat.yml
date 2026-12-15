@@ -72,7 +72,9 @@ jobs:
         shell: bash
         env:
           BFME_MQ_MAIN_SHA: '${{ steps.main.outputs.sha }}'
-          BFME_MQ_SHARD_SIZE: "${{ vars.BFME_MQ_SHARD_SIZE || '4' }}"
+          # Eight is merge_queue_plan.SHARD_SIZE, the most compare.py accepts in one Boat job; it halves the
+          # Boat machines a merge group starts compared with four. Larger values fall back to unbalanced chunks.
+          BFME_MQ_SHARD_SIZE: "${{ vars.BFME_MQ_SHARD_SIZE || '8' }}"
         run: |
           set -Eeuo pipefail
           env -i PATH=/usr/bin:/bin HOME="$HOME" LANG=C LC_ALL=C TMPDIR="$RUNNER_TEMP" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_EVENT_PATH="$GITHUB_EVENT_PATH" GITHUB_OUTPUT="$GITHUB_OUTPUT" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" GITHUB_REPOSITORY_ID="$GITHUB_REPOSITORY_ID" GITHUB_REF="$GITHUB_REF" GITHUB_SHA="$GITHUB_SHA" BFME_MQ_MAIN_SHA="$BFME_MQ_MAIN_SHA" BFME_MQ_SHARD_SIZE="${BFME_MQ_SHARD_SIZE:-}" BFME_PR_RUNNER="${BFME_PR_RUNNER:-}" BFME_PROVIDER_STATE="$BFME_PROVIDER_STATE" python3 -B ci/managed-check/merge_queue_plan.py "$RUNNER_TEMP/bfme-mq-plans"
@@ -105,12 +107,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          deadline=$((SECONDS + 240)); runner_grace=$((SECONDS + 15))
+          deadline=$((SECONDS + 360)); runner_grace=$((SECONDS + 15))
           while true; do
             pending=$(awk '{for(i=7;i<=NF-2;i++)if($i=="-"){if($(i+1)~/^fuse(\.|$)/&&($(i+1)~/^fuse\.ascii-lazyfs(-|$)/||$(i+2)~/^ascii-lazyfs(-|$)/)&&$5!~/^\/var\/lib\/ascii-lazy\/retired(\/|$)/)print $5;break}}' /proc/self/mountinfo)
             [ -z "$pending" ] && exit 0
             [ -n "${HOME%/}" ] && [ "$pending" = "${HOME%/}" ] && [ "${pending#/opt/boat-compiler}" = "$pending" ] && [ "${pending#/var/}" = "$pending" ] && [ "${pending#/usr}" = "$pending" ] && [ "$SECONDS" -ge "$runner_grace" ] && exit 0
-            [ "$SECONDS" -ge "$deadline" ] && { printf 'Expected lazy runner mounts to retire within 240s; still mounted:\n%s\n' "$pending" >&2; exit 1; }
+            [ "$SECONDS" -ge "$deadline" ] && { printf 'Expected lazy runner mounts to retire within 360s; still mounted:\n%s\n' "$pending" >&2; exit 1; }
             sleep "1.$((RANDOM % 10))"
           done
       - name: Check out trusted main base
@@ -119,6 +121,12 @@ jobs:
           ref: '${{ needs.plan.outputs.main_sha }}'
           fetch-depth: 1
           persist-credentials: false
+          # Boat never reads the Zero Hour reference/ tree (names only, never compiled); skipping it
+          # drops about a quarter of the checkout. Every other path stays, so nothing Boat reads moves.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/reference/
       - name: Download merge group plans
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:

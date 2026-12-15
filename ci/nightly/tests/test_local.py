@@ -1,4 +1,5 @@
-"""Offline tests of ci/nightly/local.py, planner/refindex.py and play.sh: python3 -B -m unittest discover -s ci/nightly/tests"""
+"""Offline tests of ci/nightly/local.py, planner/refindex.py, planner/abi.py and play.sh:
+python3 -B -m unittest discover -s ci/nightly/tests"""
 import contextlib
 import hashlib
 import io
@@ -19,6 +20,7 @@ NIGHTLY = HERE.parent
 sys.path.insert(0, str(NIGHTLY))
 sys.path.insert(1, str(NIGHTLY / "planner"))
 
+import abi  # noqa: E402
 import checks  # noqa: E402
 import link_play  # noqa: E402
 import local  # noqa: E402
@@ -81,6 +83,11 @@ image = "retail" if retail else "real"
 key = name + "_" + image
 with open(spec["log"], "a") as f:
     f.write(key + " " + str(ROOT) + "\n")
+# boot_smoke.prepare_sandbox_profile: seed Options.ini only when the sandbox profile has none
+prof = Path(a[a.index("--appdata") + 1]) / "My Battle for Middle-earth II Files"
+prof.mkdir(parents=True, exist_ok=True)
+if not (prof / "Options.ini").exists():
+    (prof / "Options.ini").write_text(spec["harness_options"])
 b = dict(spec.get("default", {}), **spec.get(key, {}))
 arg = lambda flag, default=None, cast=str: cast(a[a.index(flag) + 1]) if flag in a else default
 until, every = arg("--until-frame", None, int), arg("--crc-every", 25, int)
@@ -121,6 +128,21 @@ sys.exit(b.get("rc", 0))
 '''
 
 
+# HARNESS_REV's tools/boot_smoke.py SANDBOX_OPTIONS, the Options.ini game_smoke.py seeds when there is none
+HARNESS_OPTIONS = """AudioLOD = Low
+FixedStaticGameLOD = Low
+FlashTutorial = 0
+HasGotOnline = yes
+HasSeenLogoMovies = yes
+IdealStaticGameLOD = Low
+IsThreadedLoad = yes
+Resolution = 1024 768
+StaticGameLOD = Low
+TimesInGame = 1
+"""
+VOLUMES = ("AmbientVolume", "MovieVolume", "MusicVolume", "SFXVolume", "VoiceVolume")
+
+
 class PlayFixture(unittest.TestCase):
     def setUp(self):
         d = self.d = tmpdir(self)
@@ -146,7 +168,7 @@ class PlayFixture(unittest.TestCase):
             {"kind": "diagnostic", "commit": SHA, "image_sha256": sha(self.image), "map_sha256": sha(b"map")}))
         self.records = d / "records"
         self.log = d / "calls.log"
-        self.spec = {"log": str(self.log), "retail_sha": sha(self.retail)}
+        self.spec = {"log": str(self.log), "retail_sha": sha(self.retail), "harness_options": HARNESS_OPTIONS}
         os.environ["FAKE_SMOKE"] = str(d / "spec.json")
         self.addCleanup(os.environ.pop, "FAKE_SMOKE", None)
         p = [mock.patch.object(local, "IS_WINDOWS", True), mock.patch.object(local, "BASELINE", d / "baseline.dat")]
@@ -154,12 +176,16 @@ class PlayFixture(unittest.TestCase):
             x.start()
             self.addCleanup(x.stop)
 
-    def play(self, tests, **behaviour):
+    def play(self, tests, *extra, **behaviour):
         self.spec.update(behaviour)
         Path(os.environ["FAKE_SMOKE"]).write_text(json.dumps(self.spec))
         with contextlib.redirect_stdout(io.StringIO()):
             return local.main(["play", str(self.out), "--game-dir", str(self.d / "game"), "--harness",
-                               str(self.harness), "--records", str(self.records), "--tests", tests, "--any-harness"])
+                               str(self.harness), "--records", str(self.records), "--tests", tests, "--any-harness",
+                               *extra])
+
+    def options(self, job):
+        return (self.out / "games" / job / "appdata" / local.PROFILE_LEAF / "Options.ini").read_text()
 
     def calls(self):
         return self.log.read_text().split("\n")[:-1] if self.log.exists() else []
@@ -276,6 +302,55 @@ class TestHarnessIdentity(PlayFixture):
         with self.git(0, " M tools/game_smoke.py\n"), self.assertRaises(SystemExit) as e:
             local.harness_identity(self.harness, False)
         self.assertIn("local changes", str(e.exception))
+
+
+class TestMutedSandbox(PlayFixture):
+    def test_unmuted_options_are_the_harness_options_exactly(self):
+        self.assertEqual(local.sandbox_options(False), HARNESS_OPTIONS)
+
+    def test_muted_options_add_only_the_five_volumes_at_zero(self):
+        lines = local.sandbox_options(True).splitlines()
+        self.assertEqual(lines, sorted(lines))
+        self.assertEqual(sorted(set(lines) - set(HARNESS_OPTIONS.splitlines())),
+                         [f"{k} = 0.000000" for k in VOLUMES])
+        self.assertEqual(len(lines), len(HARNESS_OPTIONS.splitlines()) + len(VOLUMES))
+
+    def test_play_is_muted_by_default_for_retail_and_hybrid_runs(self):
+        self.assertEqual(self.play("udun"), 0)
+        for job in ("retail-udun-1000", "udun"):
+            with self.subTest(job=job):
+                self.assertEqual(self.options(job), local.sandbox_options(True))
+        self.assertEqual(self.report()["audio"], "muted")
+
+    def test_audio_flag_leaves_the_harness_options(self):
+        self.assertEqual(self.play("udun", "--audio"), 0)
+        for job in ("retail-udun-1000", "udun"):
+            with self.subTest(job=job):
+                self.assertEqual(self.options(job), HARNESS_OPTIONS)
+        self.assertEqual(self.report()["audio"], "on")
+
+    def test_rerun_replaces_the_previous_runs_options(self):
+        self.assertEqual(self.play("udun", "--audio"), 0)
+        self.assertEqual(self.play("udun"), 0)
+        self.assertEqual(self.options("udun"), local.sandbox_options(True))
+
+    def test_the_owners_profile_is_never_written(self):
+        real = self.d / "Roaming"
+        prof = real / local.PROFILE_LEAF
+        prof.mkdir(parents=True)
+        (prof / "Options.ini").write_text("SFXVolume = 100.000000\n")
+        with mock.patch.dict(os.environ, {"APPDATA": str(real)}):
+            self.assertEqual(self.play("udun"), 0)
+            with self.assertRaises(SystemExit):
+                local.seed_profile(real, True)
+            with self.assertRaises(SystemExit):
+                local.seed_profile(real / "nested", True)
+        self.assertEqual((prof / "Options.ini").read_text(), "SFXVolume = 100.000000\n")
+        self.assertEqual(sorted(p.name for p in prof.iterdir()), ["Options.ini"])
+
+    def test_unmuted_seed_writes_nothing(self):
+        self.assertIsNone(local.seed_profile(self.d / "sandbox", False))
+        self.assertFalse((self.d / "sandbox").exists())
 
 
 class TestPlayVerdicts(PlayFixture):
@@ -886,6 +961,12 @@ class TestRefIndex(unittest.TestCase):
         (d / refindex.MANIFEST).write_text(full)
         self.assertGreater(refindex.verify_manifest(d), 5)
 
+    def test_hybrid_bridges_through_the_abi_check(self):
+        text = (NIGHTLY / "planner/hybrid.py").read_text()
+        for call in ('abi.compatible(n, m, "rva")', 'abi.compatible(n, c_[0], "name")',
+                     'abi.compatible(n_, tgt, "rebind")'):
+            self.assertEqual(text.count(call), 1, call)
+
     def test_hybrid_reads_through_refindex(self):
         text = (NIGHTLY / "planner/hybrid.py").read_text()
         self.assertNotIn("pickle", text)
@@ -1031,6 +1112,225 @@ class TestPlaySh(unittest.TestCase):
         self.assertIn("output files listed", r.stderr)
         self.assertFalse((self.d / "job/out/done.json").exists())
         self.assertEqual(list(self.temp.iterdir()), [])
+
+
+# --------------------------------------------------------------------------- planner/abi.py: bridge safety
+class TestAbi(unittest.TestCase):
+    BOOL = "?getProductionUpdateInterface@Object@@QAEPAVProductionUpdateInterface@@_N@Z"
+    VOID = "?getProductionUpdateInterface@Object@@QAEPAVProductionUpdateInterface@@XZ"
+    RETAIL_BOOL = "?rva0028BC58@Object@@QAEPAXH@Z"
+
+    def test_reads_conventions_and_argument_bytes(self):
+        cases = {self.BOOL: ("thiscall", "int32", [4]), self.VOID: ("thiscall", "int32", []),
+                 "?canAffordCommandPoints@Command@@QAE_NPBVThingTemplate@@H@Z": ("thiscall", "int8", [4, 4]),
+                 "?inList@@YA_NHHPBH@Z": ("cdecl", "int8", [4, 4, 4]),
+                 "?Rva000518E0Thunk@@YGXPAX@Z": ("stdcall", "void", [4]),
+                 "?f@@YANN_JM@Z": ("cdecl", "float", [8, 8, 4]),
+                 "??0UpgradeMaskType@@QAE@ABU0@@Z": ("thiscall", "void", [4]),
+                 "?rva0028CFB2@Object@@QAEXABVModelConditionFlags@@0@Z": ("thiscall", "void", [4, 4]),
+                 "?g@@YAXVBig@@@Z": ("cdecl", "void", [None]),
+                 "?f@C@@QAGXH@Z": ("stdcall", "void", [4, 4]),
+                 "?f@C@@SGXH@Z": ("stdcall", "void", [4]),
+                 "??_GW3DDefaultDraw@@UAEPAXI@Z": ("thiscall", "int32", [4])}
+        for name, want in cases.items():
+            with self.subTest(name=name):
+                self.assertEqual(abi.signature(name), want)
+
+    def test_data_and_c_names_are_not_functions(self):
+        for name in ("?gpObjectPrototype@@3PAVAptValue@@A", "??_7W3DDefaultDraw@@6B@", "_fprintf"):
+            self.assertIsNone(abi.signature(name))
+
+    def test_the_frame_6_bridge_is_refused(self):
+        """bool overload -> no-argument body: the callee does not pop the caller's 4 bytes."""
+        for evidence in ("name", "rva", "rebind"):
+            self.assertFalse(abi.compatible(self.BOOL, self.VOID, evidence), evidence)
+        self.assertTrue(abi.compatible(self.BOOL, self.RETAIL_BOOL, "rebind"))
+
+    def test_astra_abi_edge_cases_are_refused(self):
+        """Fastcall register vs stack imbalance, implicit stdcall this, and EAX vs ST(0) returns."""
+        # P1 #1: fastcall double (8 stack bytes) vs two ints (0 stack bytes in ECX/EDX)
+        self.assertFalse(abi.compatible("?f@C@@YIXN@Z", "?f@C@@YIXHH@Z", "name"))
+        self.assertFalse(abi.compatible("?f@C@@YIXN@Z", "?f@C@@YIXHH@Z", "rva"))
+        # P1 #2: non-static stdcall member (stack this + int = 8 popped) vs static stdcall (4 popped)
+        for ev in ("name", "rva", "rebind"):
+            self.assertFalse(abi.compatible("?f@C@@QAGXH@Z", "?f@C@@SGXH@Z", ev), ev)
+        # P1 #3: int (EAX) vs double (ST(0)) return register mismatch
+        for ev in ("name", "rva", "rebind"):
+            self.assertFalse(abi.compatible("?f@C@@QAEHXZ", "?f@C@@QAENXZ", ev), ev)
+        # R2 P1 #1: fastcall float arg (stack, ret 4) vs int arg (ECX, ret 0)
+        for ev in ("name", "rva", "rebind"):
+            self.assertFalse(abi.compatible("?f@@YIXM@Z", "?f@@YIXH@Z", ev), ev)
+        # R2 P1 #2: unknown UDT param size must not bypass known float vs int return mismatch
+        for ev in ("name", "rva", "rebind"):
+            self.assertFalse(abi.compatible("?f@C@@QAEHUBig@@@Z", "?h@C@@QAENUBig@@@Z", ev), ev)
+        # R2 P1 #3: narrow bool/char/short callee (AL/AX) vs int caller (EAX) leaves upper EAX garbage
+        for ev in ("name", "rva", "rebind"):
+            self.assertFalse(abi.compatible("?j@C@@QAEHXZ", "?j@C@@QAE_NXZ", ev), ev)
+            self.assertFalse(abi.compatible("?j@C@@QAEHXZ", "?j@C@@QAEFXZ", ev), ev)
+        # Reverse (bool caller -> int callee): refused by spelling alone, allowed when tied by retail address/rebind
+        self.assertFalse(abi.compatible("?j@C@@QAE_NXZ", "?j@C@@QAEHXZ", "name"))
+        self.assertTrue(abi.compatible("?j@C@@QAE_NXZ", "?j@C@@QAEHXZ", "rebind"))
+        # R3 P1 #1: int64 caller vs int32 callee (EDX garbage), int32/UDT caller vs void callee
+        for ev in ("name", "rva", "rebind"):
+            self.assertFalse(abi.compatible("?f@@YA_JXZ", "?f@@YAHXZ", ev), ev)
+            self.assertFalse(abi.compatible("?f@@YAHXZ", "?f@@YAXXZ", ev), ev)
+            self.assertFalse(abi.compatible("?f@C@@QAE?AUBig@@XZ", "?f@C@@QAEXXZ", ev), ev)
+        # R3 P1 #2: fastcall equal popped bytes (4) but pointer shifts from stack to EDX
+        for ev in ("name", "rva", "rebind"):
+            self.assertFalse(abi.compatible("?f@@YIXHHPAX@Z", "?f@@YIXMHPAX@Z", ev), ev)
+        # R3 P1 #3: identical unknown UDT cancels, leaving provable 4-byte or cdecl-vs-stdcall imbalance
+        for ev in ("name", "rva", "rebind"):
+            self.assertFalse(abi.compatible("?f@C@@QAEXUBig@@@Z", "?f@C@@QAEXUBig@@H@Z", ev), ev)
+            self.assertFalse(abi.compatible("?f@@YAXUBig@@@Z", "?f@@YGXUBig@@@Z", ev), ev)
+        # R4 P1 #1: cross-convention register mismatches (cdecl vs fastcall, thiscall vs fastcall member)
+        for ev in ("name", "rva", "rebind"):
+            self.assertFalse(abi.compatible("?f@@YAXH@Z", "?f@@YIXH@Z", ev), ev)
+            self.assertFalse(abi.compatible("?f@C@@QAEXXZ", "?f@C@@QAIXH@Z", ev), ev)
+        # R4 P1 #2: fastcall stack slot widths swapped (double/float vs float/double)
+        for ev in ("name", "rva", "rebind"):
+            self.assertFalse(abi.compatible("?f@@YIXHNM@Z", "?f@@YIXHMN@Z", ev), ev)
+        # R4 P1 #3: partial aggregate cancellation (extra UDT or cdecl-vs-stdcall different UDTs)
+        for ev in ("name", "rva", "rebind"):
+            self.assertFalse(abi.compatible("?f@C@@QAEXUBig@@@Z", "?f@C@@QAEXUBig@@USmall@@@Z", ev), ev)
+            self.assertFalse(abi.compatible("?f@@YAXUBig@@@Z", "?f@@YGXUSmall@@@Z", ev), ev)
+        # R5 P1 #1: repeated aggregate sizes must satisfy exact integer multiple-of-4 Diophantine sum
+        for ev in ("name", "rva", "rebind"):
+            self.assertFalse(abi.compatible("?f@@YIXUBig@@00@Z", "?f@@YIXNMM@Z", ev), ev)
+            self.assertFalse(abi.compatible("?f@@YIXUA@@0UB@@11@Z", "?f@@YIXNNN@Z", ev), ev)
+        # R5 P1 #2: cdecl matching aggregate prefix must not hide wider trailing arg or caller shortfall
+        for ev in ("name", "rva", "rebind"):
+            self.assertFalse(abi.compatible("?f@@YAXUBig@@H@Z", "?f@@YAXUBig@@N@Z", ev), ev)
+            self.assertFalse(abi.compatible("?f@@YAXUA@@UB@@H@Z", "?f@@YAXUB@@UA@@N@Z", ev), ev)
+            self.assertFalse(abi.compatible("?f@@YAXHH@Z", "?f@@YAXUBig@@N@Z", ev), ev)
+        # R6 P1/P2: mixed two-sided GCD, non-positional symbolic offset collision, large-remainder exact DP
+        for ev in ("name", "rva", "rebind"):
+            self.assertFalse(abi.compatible("?f@@YGXUA@@0@Z", "?f@@YGXUB@@0H@Z", ev), ev)
+            self.assertFalse(abi.compatible("?f@@YAXUA@@HHHH@Z", "?f@@YAXNUA@@N@Z", ev), ev)
+        self.assertFalse(abi._udt_sum_feasible([100, 101], 17200))
+        # R7 P1: forced aggregate size (2A + 4 = 12 => A = 4) exposes offset-4 int vs double mismatch
+        for ev in ("name", "rva", "rebind"):
+            self.assertFalse(abi.compatible("?f@@YGXUA@@H0@Z", "?f@@YGXHN@Z", ev), ev)
+        # Hidden sret bound: sret-sized difference (+4) allowed on rva/rebind, gross mismatch refused
+        self.assertTrue(abi.compatible("?f@C@@QAE?AUBig@@XZ", "?f@C@@QAEPAXPAX@Z", "rva"))
+        self.assertFalse(abi.compatible("?f@C@@QAE?AUBig@@HHH@Z", "?f@C@@QAEHXZ", "rva"))
+        # P2: const-qualified array reference parses cleanly
+        self.assertEqual(abi.signature("?arr@@YAXABY01H@Z"), ("cdecl", "void", [4]))
+        self.assertTrue(abi.compatible("?arr@@YAXABY01H@Z", "?arr@@YAXAAY01H@Z", "name"))
+
+    def test_name_bridges_need_equal_signatures(self):
+        refused = [("??0UpgradeMaskType@@QAE@ABU0@@Z", "??0UpgradeMaskType@@QAE@XZ"),
+                   ("??0BroadcastStealthUpdateModuleData@@QAE@XZ",
+                    "??0BroadcastStealthUpdateModuleData@@QAE@PAUFamVtableEmissionTag@@@Z"),
+                   ("?Create_Render_Obj@@YAPAVRenderObjClass@@PBDMABURenderObjRecolor@@@Z",
+                    "?Create_Render_Obj@@YAPAVRenderObjClass@@PBD@Z"),
+                   ("?XferDamageType@@YAAAVXfer@@PAV1@PAW4DamageType@@@Z", "?XferDamageType@@YAXPAVXfer@@PAH@Z"),
+                   ("?g@@YAXVBig@@@Z", "?g@@YAXVOther@@@Z")]
+        for a, b in refused:
+            with self.subTest(name=a):
+                self.assertFalse(abi.compatible(a, b, "name"))
+        accepted = [("?inList@@YA_NHHPBH@Z", "?inList@@YA_NHHQBH@Z"),
+                    ("?xfer@UpdateModule@@MAEXPAVXfer@@@Z", "?xfer@UpdateModule@@UAEXPAVXfer@@@Z"),
+                    ("?gpObjectPrototype@@3PAVAptValue@@A", "?gpObjectPrototype@@3PAVAptPrototype@@A")]
+        for a, b in accepted:
+            with self.subTest(name=a):
+                self.assertTrue(abi.compatible(a, b, "name"))
+
+    def test_address_bridges_refuse_only_a_proven_pop_difference(self):
+        accepted = [("?Rva004A11CEGet@@YAHXZ", "?GetSnapshotName@RepairDockUpdate@@MBEPBDXZ"),
+                    ("?Rva000408C0NonzeroByte4@@YI_NPBE@Z", "?CanRead@DebugIOCon@@UAE_NXZ"),
+                    ("?removeShadow@W3DShadowManager@@QAEXPAVShadow@@@Z", "?Rva000518E0Thunk@@YGXPAX@Z"),
+                    ("?Rva0026F28BParse@@YAXPAVINI@@PAX1PBX@Z", "?Rva0026F28BParse@@YAXPAVINI@@PAXPAI@Z"),
+                    ("?Rva0023FC23@@YAHPAUOut00524477@@PAHH@Z",
+                     "??$make_pair@HVAsciiString@@@_STL@@YA?AU?$pair@HVAsciiString@@@0@ABHABVAsciiString@@@Z")]
+        for a, b in accepted:
+            with self.subTest(name=a):
+                self.assertTrue(abi.compatible(a, b, "rva"))
+                self.assertTrue(abi.compatible(a, b, "rebind"))
+        self.assertFalse(abi.compatible("?f@X@@QAEXH@Z", "?g@Y@@QAEXXZ", "rva"))
+        self.assertFalse(abi.compatible("?f@@YGXH@Z", "?g@@YGXHH@Z", "rva"))
+
+    def test_every_rebind_input_passes(self):
+        for name, spec in json.loads((NIGHTLY / "inputs/rebinds.json").read_text()).items():
+            with self.subTest(name=name):
+                self.assertTrue(abi.compatible(name, spec["to"], "rebind"))
+
+    def test_the_frame_6_rebind_is_an_input(self):
+        spec = json.loads((NIGHTLY / "inputs/rebinds.json").read_text())[self.BOOL]
+        self.assertEqual(spec["to"], self.RETAIL_BOOL)
+
+    def test_sandbox_guard_blocks_before_delete_and_rejects_symlinks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fake_appdata = root / "real_appdata"
+            fake_appdata.mkdir()
+            sentinel = fake_appdata / "job" / "keep.txt"
+            sentinel.parent.mkdir()
+            sentinel.write_text("precious")
+            old_appdata = os.environ.get("APPDATA")
+            os.environ["APPDATA"] = str(fake_appdata)
+            try:
+                for muted in (True, False):
+                    with self.assertRaises(SystemExit):
+                        local.run_test({"tool": "x", "args": [], "timeout": 1}, sentinel.parent, root, root, None, False, muted=muted)
+                self.assertTrue(sentinel.exists(), "sandbox guard must refuse BEFORE deleting anything")
+                # Symlinked job pointing outside must be refused
+                linked = root / "linked_job"
+                linked.symlink_to(fake_appdata, target_is_directory=True)
+                with self.assertRaises(SystemExit):
+                    local.run_test({"tool": "x", "args": [], "timeout": 1}, linked, root, root, None, False, muted=True)
+                self.assertTrue(sentinel.exists())
+                # R2 P1 #4: linked job/harness pointing at external dir must be refused BEFORE remove_shadow
+                job2 = root / "job2"
+                job2.mkdir()
+                ext_link = fake_appdata / "ext_link"
+                ext_link.symlink_to(root)
+                (job2 / "harness").symlink_to(fake_appdata, target_is_directory=True)
+                for muted in (True, False):
+                    with self.assertRaises(SystemExit):
+                        local.run_test({"tool": "x", "args": [], "timeout": 1}, job2, root, root, None, False, muted=muted)
+                self.assertTrue(ext_link.is_symlink(), "linked harness must never be descended by remove_shadow")
+            finally:
+                if old_appdata is None:
+                    os.environ.pop("APPDATA", None)
+                else:
+                    os.environ["APPDATA"] = old_appdata
+
+    def test_weak_only_reference_preserves_rebind_bridge(self):
+        import importlib, types
+        planner_dir = str(NIGHTLY / "planner")
+        if planner_dir not in sys.path:
+            sys.path.insert(0, planner_dir)
+        obj_a = {"secs": {}, "defs": {"_real_target": [False, "code", 16, ".text", 1]},
+                 "undefs": [], "weak": {"_weak_alias": "_absent"}, "refs": {}, "include": [], "alt": []}
+        main = types.SimpleNamespace(
+            order=["base_a.obj"], objects={"base_a.obj": obj_a}, needed=[],
+            rva_names={}, name_rvas={},
+        )
+        rb = types.SimpleNamespace(tu_rows={}, rva_rows={}, name_rvas={})
+        with tempfile.TemporaryDirectory() as tmp:
+            rbf = Path(tmp) / "rebinds.json"
+            rbf.write_text(json.dumps({"_weak_alias": {"to": "_real_target"},
+                                       "_unused_alias": {"to": "_real_target"}}))
+            env = {
+                "NIGHTLY_WORK": str(NIGHTLY),
+                "NIGHTLY_GIT_DIR": tmp,
+                "NIGHTLY_BASELINE": tmp,
+                "NIGHTLY_VC_ROOT": tmp,
+                "NIGHTLY_REBINDS_FILE": str(rbf),
+            }
+            with mock.patch.dict(os.environ, env), mock.patch.dict(sys.modules):
+                sys.modules.pop("hybrid", None)
+                hybrid = importlib.import_module("hybrid")
+                resolve = importlib.import_module("resolve")
+                res = hybrid.plan(main, rb, [], {}, set(), set(), rounds=4)
+        self.assertEqual(res["bridges"].get("_weak_alias"), "_real_target")
+        self.assertNotIn("_unused_alias", res["bridges"])
+        self.assertIn("_unused_alias", res["rebinds_skipped"])
+        idx = dict(res["index"])
+        idx["<bridges>"] = {"secs": {}, "defs": {}, "undefs": [], "weak": {}, "refs": {}, "include": [],
+                            "alt": sorted(res["bridges"].items())}
+        r2 = resolve.resolve(res["order"] + ["<bridges>"], idx, extra_needed=[])
+        self.assertEqual(r2["unresolved"], {})
 
 
 if __name__ == "__main__":

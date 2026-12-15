@@ -61,7 +61,33 @@ including the policy, code and informational baseline, are maintainer changes.
   name, access, calling convention and signature must resolve to one protected owned
   address. The header allowance covers supported built-in encodings in ordinary headers
   with no branching beyond a conventional include guard. Data members, function bodies,
-  and other unproved slots remain in the count. The counts are five independent ratchets.
+  and other unproved slots remain in the count. Two more counts cover first-party code
+  only (vendored paths are left out). `com_slot_dispatch` counts COM methods called through
+  a hand-rolled vtable slot, such as `((*(SetRenderStateFn **)device)[57])(device, s, v)` or a
+  `*(void ***)device` fetch; call the method through its declared interface instead.
+  `explicit_specialization` counts `template <>` specializations of functions and of members
+  of class templates, in sources and headers; write the general definition and let the
+  compiler instantiate it. Class specializations, explicit instantiations and the member
+  Zero Hour itself specializes (`HashTemplateKeyClass::Get_Hash_Value`) are not counted.
+  `foreign_method` counts out-of-line method definitions in a named `src/` source file
+  (not `src/unk/`, headers or vendored code) whose class lives elsewhere, such as
+  `Coord3D::Normalize` in `UnicodeString.cpp`; define the method with its class instead.
+  A class is at home when the file defines it, when its name or a file defining it has a
+  stem related to the file's (equal, one a prefix of the other, or eight common leading
+  characters, ignoring case and `_`), when the Zero Hour source of the same name defines its
+  methods, or when Zero Hour itself splits it across unrelated files
+  (`REFERENCE_SPLIT_CLASSES`, such as `INI` and the AI states). A BFME II class without a
+  file of its own is at home where the trusted `config/map.json` places it: the file owns at
+  least two of the class's `owned` rows and a strict majority, and no other file with a stem
+  related to the class owns any (`AptPlayerStatus` in `AptObjectivesMenu.cpp`). A header
+  method compiled out of line once, `Matrix3D::preMul` in `W3DScriptedModelDraw.cpp`, does
+  not move its class. Typedef-qualified (`C3::f` after `typedef Coord3D C3;`),
+  parenthesized (`void (Coord3D::f)()`) and macro-headed (`RET(void) Coord3D::f()`)
+  definitions count, and classes or typedefs that the same change adds to a header are
+  known. Templates, namespaces and classes no file defines are not counted. Only classes
+  whose method count a change alters are looked up in the base tree, and the ledger is read
+  only for those still foreign.
+  The counts are eight independent ratchets.
   A Draft deletion contributes
   its old count and zero new occurrences. Whole-tree totals in
   `baseline.json` are informational. For a PR verdict the check measures
