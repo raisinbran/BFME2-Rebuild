@@ -1,7 +1,7 @@
-name: Bounded bridge height native recovery
+name: Isolate bridge proof dependencies
 on:
   push:
-    branches: [ci-feedback/bridge-height-native-20261214]
+    branches: [ci-feedback/bridge-proof-isolation-20261215]
 permissions: {}
 jobs:
   verify:
@@ -11,7 +11,7 @@ jobs:
     permissions:
       contents: read
     env:
-      BASE: 9395799514fb106eb4b35d733f00a935b2dc90d6
+      BASE: 11bb1b04627aedbd9db14f1e9a207cbbd9103992
       GIT_AUTHOR_NAME: github-actions[bot]
       GIT_COMMITTER_NAME: github-actions[bot]
       GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: Open-BFME/BFME2-Rebuild
-          ref: 9395799514fb106eb4b35d733f00a935b2dc90d6
+          ref: 11bb1b04627aedbd9db14f1e9a207cbbd9103992
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare isolated retail-derived bridge candidate
@@ -40,7 +40,7 @@ jobs:
           start=raw.index(nl,raw.index(marker))+len(nl)
           end=raw.find(b'// FUNCTION:',start)
           assert end>start and not raw[start:end].strip()
-          body="Real Bridge::getBridgeHeight(const Coord3D *pos, Coord3D *normal)\n{\n\tReal height;\n\tif (m_polygonTrigger)\n\t{\n\t\tconst Real fromWidthX = m_bridgeInfo.fromRight.x - m_bridgeInfo.fromLeft.x;\n\t\tconst Real fromWidthY = m_bridgeInfo.fromRight.y - m_bridgeInfo.fromLeft.y;\n\t\tconst Real toWidthX = m_bridgeInfo.toRight.x - m_bridgeInfo.toLeft.x;\n\t\tconst Real toWidthY = m_bridgeInfo.toRight.y - m_bridgeInfo.toLeft.y;\n\n\t\tCoord3DBase direction = m_bridgeInfo.to;\n\t\tdirection.x -= m_bridgeInfo.from.x;\n\t\tdirection.y -= m_bridgeInfo.from.y;\n\t\tCoord3D fromNormal(0.0f - fromWidthY, fromWidthX, 0.0f);\n\t\tCoord3D toNormal(toWidthY, 0.0f - toWidthX, 0.0f);\n\t\tif (fromNormal.x * direction.x + direction.y * fromNormal.y < 0.0f)\n\t\t{\n\t\t\tfromNormal.x *= -1.0f;\n\t\t\tfromNormal.y *= -1.0f;\n\t\t\tfromNormal.z *= -1.0f;\n\t\t}\n\t\tif (toNormal.y * direction.y + direction.x * toNormal.x > 0.0f)\n\t\t{\n\t\t\ttoNormal.x *= -1.0f;\n\t\t\ttoNormal.y *= -1.0f;\n\t\t\ttoNormal.z *= -1.0f;\n\t\t}\n\t\tfromNormal.normalize();\n\t\ttoNormal.normalize();\n\n\t\tconst Real fromDistance = (pos->x - m_bridgeInfo.from.x) * fromNormal.x\n\t\t\t+ (pos->y - m_bridgeInfo.from.y) * fromNormal.y;\n\t\tconst Real toDistance = (pos->x - m_bridgeInfo.to.x) * toNormal.x\n\t\t\t+ (pos->y - m_bridgeInfo.to.y) * toNormal.y;\n\t\tconst Real scale = 1.0f / (toDistance + fromDistance);\n\t\tconst Real fromWeight = scale * toDistance;\n\t\tconst Real toWeight = scale * fromDistance;\n\t\tconst Real toHeight = (m_bridgeInfo.from.z - m_bridgeInfo.to.z) * fromWeight + m_bridgeInfo.to.z;\n\t\tconst Real fromHeight = (m_bridgeInfo.to.z - m_bridgeInfo.from.z) * toWeight + m_bridgeInfo.from.z;\n\t\theight = toHeight * (1.0f - fromWeight) + fromHeight * (1.0f - toWeight);\n\t\tif (normal)\n\t\t{\n\t\t\tnormal->x = normal->y = 0.0f;\n\t\t\tnormal->z = 1.0f;\n\t\t}\n\t\treturn height;\n\t}\n\telse\n\t{\n\t\tVector3 left1(m_bridgeInfo.fromLeft.x, m_bridgeInfo.fromLeft.y, m_bridgeInfo.fromLeft.z);\n\t\tVector3 right1(m_bridgeInfo.fromRight.x, m_bridgeInfo.fromRight.y, m_bridgeInfo.fromRight.z);\n\t\tVector3 left2(m_bridgeInfo.toLeft.x, m_bridgeInfo.toLeft.y, m_bridgeInfo.toLeft.z);\n\t\tPlaneClass plane(left1, right1, left2);\n\t\tconst Real factor = 1000.0f;\n\t\tleft2.Set(pos->x, pos->y, 0.0f);\n\t\tleft1.Set(pos->x, pos->y, factor);\n\t\tplane.Compute_Intersection(left2, left1, &height);\n\t\tif (normal)\n\t\t{\n\t\t\tCoord3DBase normalValue = { plane.N.X, plane.N.Y, plane.N.Z };\n\t\t\tstatic_cast<Coord3DBase &>(*normal) = normalValue;\n\t\t}\n\t\treturn height * factor;\n\t}\n}\n"
+          body="Real Bridge::getBridgeHeight(const Coord3D *pos, Coord3D *normal)\n{\n\tif (m_polygonTrigger)\n\t{\n\t\tReal fromWidthX = m_bridgeInfo.fromRight.x - m_bridgeInfo.fromLeft.x;\n\t\tReal fromWidthY = m_bridgeInfo.fromRight.y - m_bridgeInfo.fromLeft.y;\n\t\tCoord3DBase direction = m_bridgeInfo.to;\n\t\tReal toWidthX = m_bridgeInfo.toRight.x - m_bridgeInfo.toLeft.x;\n\t\tReal toWidthY = m_bridgeInfo.toRight.y - m_bridgeInfo.toLeft.y;\n\t\tdirection.y -= m_bridgeInfo.from.y;\n\t\tdirection.x -= m_bridgeInfo.from.x;\n\n\t\tCoord3D fromNormal;\n\t\tCoord3D toNormal;\n\t\tfromNormal.x = 0.0f - fromWidthY;\n\t\tfromNormal.y = fromWidthX;\n\t\tfromNormal.z = 0.0f;\n\t\ttoNormal.x = toWidthY;\n\t\ttoNormal.y = 0.0f - toWidthX;\n\t\ttoNormal.z = 0.0f;\n\t\tif (fromNormal.x * direction.x + direction.y * fromNormal.y < 0.0f)\n\t\t{\n\t\t\tfromNormal.x *= -1.0f;\n\t\t\tfromNormal.y *= -1.0f;\n\t\t\tfromNormal.z *= -1.0f;\n\t\t}\n\t\tif (toNormal.y * direction.y + direction.x * toNormal.x > 0.0f)\n\t\t{\n\t\t\ttoNormal.x *= -1.0f;\n\t\t\ttoNormal.y *= -1.0f;\n\t\t\ttoNormal.z *= -1.0f;\n\t\t}\n\t\tfromNormal.normalize();\n\t\ttoNormal.normalize();\n\n\t\tconst Real fromDistance = (pos->x - m_bridgeInfo.from.x) * fromNormal.x\n\t\t\t+ (pos->y - m_bridgeInfo.from.y) * fromNormal.y;\n\t\tconst Real toDistance = (pos->x - m_bridgeInfo.to.x) * toNormal.x\n\t\t\t+ (pos->y - m_bridgeInfo.to.y) * toNormal.y;\n\t\tconst Real scale = 1.0f / (toDistance + fromDistance);\n\t\tconst Real fromWeight = scale * toDistance;\n\t\tconst Real toWeight = scale * fromDistance;\n\t\tconst Real toHeight = (m_bridgeInfo.from.z - m_bridgeInfo.to.z) * fromWeight + m_bridgeInfo.to.z;\n\t\tconst Real fromHeight = (m_bridgeInfo.to.z - m_bridgeInfo.from.z) * toWeight + m_bridgeInfo.from.z;\n\t\tconst Real height = toHeight * (1.0f - fromWeight) + fromHeight * (1.0f - toWeight);\n\t\tif (normal)\n\t\t{\n\t\t\tnormal->x = normal->y = 0.0f;\n\t\t\tnormal->z = 1.0f;\n\t\t}\n\t\treturn height;\n\t}\n\telse\n\t{\n\t\tVector3 left1(m_bridgeInfo.fromLeft.x, m_bridgeInfo.fromLeft.y, m_bridgeInfo.fromLeft.z);\n\t\tVector3 right1(m_bridgeInfo.fromRight.x, m_bridgeInfo.fromRight.y, m_bridgeInfo.fromRight.z);\n\t\tVector3 left2(m_bridgeInfo.toLeft.x, m_bridgeInfo.toLeft.y, m_bridgeInfo.toLeft.z);\n\t\tPlaneClass plane(left1, right1, left2);\n\t\tconst Real factor = 1000.0f;\n\t\tleft2.Set(pos->x, pos->y, 0.0f);\n\t\tleft1.Set(pos->x, pos->y, factor);\n\t\tReal t;\n\t\tplane.Compute_Intersection(left2, left1, &t);\n\t\tif (normal)\n\t\t{\n\t\t\tnormal->x = plane.N.X;\n\t\t\tnormal->y = plane.N.Y;\n\t\t\tnormal->z = plane.N.Z;\n\t\t}\n\t\treturn t * factor;\n\t}\n}\n"
           p.write_bytes(raw[:start]+body.encode().replace(b'\n',nl)+nl+raw[end:])
           PY
           git add -u
@@ -75,7 +75,7 @@ jobs:
           echo "$rc" >/tmp/bridge-check/exit.txt
           tail -n 50 /tmp/bridge-check/precheck.txt
           exit 0
-      - name: Collect measured bridge diff
+      - name: Identify the exact lost-reference dependencies
         if: always()
         shell: bash
         run: |
@@ -85,21 +85,27 @@ jobs:
           out=pathlib.Path('/tmp/bridge-check')
           if not (out/'precheck.json').is_file(): sys.exit(0)
           data=json.loads((out/'precheck.json').read_text())
-          rows=[r for r in data.get('functions',[]) if int(r['rva'],16)==0x27fd2a]
+          target=0x27fd2a
+          relevant={target,0x2803f9,0x2804b2,0x2805c1}
+          tu='src/Code/GameEngine/Source/GameLogic/Map/TerrainLogic.cpp'
+          rows=[r for r in data.get('functions',[]) if int(r['rva'],16) in relevant]
           print('Native verdict:', (out/'exit.txt').read_text().strip(), 'targets:', rows, 'counts:', data.get('counts'), 'rules:', data.get('rules'))
-          if rows:
-              sys.path.insert(0,str(pathlib.Path('tools/local_check').resolve()))
-              import precheck
-              j=precheck.JudgeRunner('host',precheck.load_toolchain(None,auto_setup=False),pathlib.Path.cwd())
-              if rows[0]['after'] != 'MATCH':
-                  with (out/'target-diff.txt').open('w') as log:
-                      subprocess.run([sys.executable,'tools/judge/bin/judge.py','HEAD',rows[0]['tu'],'--diff',rows[0]['rva']],env=j._host_env(),stdout=log,stderr=subprocess.STDOUT,check=False,timeout=180)
-              elif (out/'exit.txt').read_text().strip()=='0':
-                  with tempfile.TemporaryDirectory(prefix='bridge-proof-') as scratch:
-                      doc=j((out/'head.txt').read_text().strip(),[rows[0]['tu']],pathlib.Path(scratch))
-                      table=precheck.results_table(doc)
-                      proof=[r for item in table.values() for r in item['rows'] if int(r['rva'],16)==0x27fd2a]
-                      (out/'proof.json').write_text(json.dumps(proof,indent=2))
+          sys.path.insert(0,str(pathlib.Path('tools/local_check').resolve()))
+          import precheck
+          j=precheck.JudgeRunner('host',precheck.load_toolchain(None,auto_setup=False),pathlib.Path.cwd())
+          with tempfile.TemporaryDirectory(prefix='bridge-proof-') as scratch:
+              report={}
+              for side,revision in [('base',os.environ['BASE']),('head',(out/'head.txt').read_text().strip())]:
+                  doc=j(revision,[tu],pathlib.Path(scratch))
+                  table=precheck.results_table(doc)
+                  report[side]=[r for item in table.values() for r in item['rows'] if int(r['rva'],16) in relevant]
+              (out/'proof-dependencies.json').write_text(json.dumps(report,indent=2,default=list))
+              for side,rs in report.items():
+                  for r in rs:
+                      print(side,r.get('rva'),r.get('status'),r.get('proof'),r.get('relocation_check',{}).get('why'))
+          if rows and (out/'exit.txt').read_text().strip()!='0':
+              with (out/'target-diff.txt').open('w') as log:
+                  subprocess.run([sys.executable,'tools/judge/bin/judge.py','HEAD',tu,'--diff','0x27fd2a'],env=j._host_env(),stdout=log,stderr=subprocess.STDOUT,check=False,timeout=180)
           PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
